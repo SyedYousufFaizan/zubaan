@@ -1,0 +1,154 @@
+import { languages } from './i18n.mjs';
+
+let cancelPlayback = () => {};
+let player;
+export function stopAudio() {
+  cancelPlayback();
+  cancelPlayback = () => {};
+  window.speechSynthesis?.cancel();
+}
+
+export function play(source) {
+  stopAudio();
+  return new Promise(resolve => {
+    player ??= new Audio();
+    player.src = source;
+    let settled = false;
+    const finish = result => {
+      if (settled) return;
+      settled = true;
+      player.onended = null;
+      player.onerror = null;
+      player.pause();
+      resolve(result);
+    };
+    cancelPlayback = () => finish(false);
+    player.onended = () => finish(true);
+    player.onerror = () => finish(false);
+    player.play().catch(() => finish(false));
+  });
+}
+
+export function speak(text, code, rate = .9) {
+  stopAudio();
+  const synthesizer = window.speechSynthesis;
+  if (!synthesizer || !window.SpeechSynthesisUtterance || !text) return Promise.resolve(false);
+  const locale = languages[code]?.[1] ?? 'en-IN';
+  const voice = synthesizer.getVoices().find(item => item.lang.replace('_', '-').toLowerCase() === locale.toLowerCase())
+    ?? synthesizer.getVoices().find(item => item.lang.toLowerCase().startsWith(code));
+  if (!voice && synthesizer.getVoices().length) return Promise.resolve(false);
+  const spoken = new SpeechSynthesisUtterance(text);
+  spoken.lang = locale;
+  if (voice) spoken.voice = voice;
+  spoken.rate = rate;
+  return new Promise(resolve => {
+    spoken.onend = () => resolve(true);
+    spoken.onerror = () => resolve(false);
+    cancelPlayback = () => { resolve(false); synthesizer.cancel(); };
+    synthesizer.speak(spoken);
+  });
+}
+
+function wave(samples) {
+  const data = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(data);
+  const tag = (offset, value) => Array.from(value).forEach((char, index) => view.setUint8(offset + index, char.charCodeAt(0)));
+  tag(0, 'RIFF');
+  view.setUint32(4, data.byteLength - 8, true);
+  tag(8, 'WAVE');
+  tag(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 16000, true);
+  view.setUint32(28, 32000, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  tag(36, 'data');
+  view.setUint32(40, samples.length * 2, true);
+  for (let index = 0; index < samples.length; index += 1) {
+    const value = Math.max(-1, Math.min(1, samples[index]));
+    view.setInt16(44 + index * 2, value * (value < 0 ? 32768 : 32767), true);
+  }
+  return new Blob([data], { type: 'audio/wav' });
+}
+
+async function encode(blob, context) {
+  const decoded = await context.decodeAudioData(await blob.arrayBuffer());
+  const offline = new OfflineAudioContext(1, Math.ceil(decoded.duration * 16000), 16000);
+  const source = offline.createBufferSource();
+  source.buffer = decoded;
+  source.connect(offline.destination);
+  source.start();
+  const rendered = await offline.startRendering();
+  return base64(wave(rendered.getChannelData(0)));
+}
+
+function base64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1]);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+export async function beginRecording(onComplete) {
+  stopAudio();
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder ||
+    !window.AudioContext || !window.OfflineAudioContext) throw new Error('micDenied');
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+  let context;
+  try {
+    context = new AudioContext();
+    const recorder = new MediaRecorder(stream);
+    const chunks = [];
+    let cancelled = false;
+    let timer;
+
+    function releaseMicrophone() {
+      clearTimeout(timer);
+      stream.getTracks().forEach(track => track.stop());
+    }
+
+    function stop(cancel = false) {
+      cancelled ||= cancel;
+      if (recorder.state !== 'inactive') {
+        recorder.stop();
+      } else {
+        releaseMicrophone();
+      }
+    }
+
+    recorder.ondataavailable = event => {
+      if (!cancelled && event.data.size) chunks.push(event.data);
+    };
+    recorder.onstop = async () => {
+      releaseMicrophone();
+      try {
+        if (cancelled) return;
+        const result = chunks.length
+          ? { audio: await encode(new Blob(chunks, { type: recorder.mimeType }), context) }
+          : { silence: true };
+        if (!cancelled) onComplete(result);
+      } catch {
+        if (!cancelled) onComplete({ error: 'voiceFailed' });
+      } finally {
+        await context.close().catch(() => {});
+      }
+    };
+    recorder.onerror = () => {
+      const shouldReport = !cancelled;
+      stop(true);
+      if (shouldReport) onComplete({ error: 'voiceFailed' });
+    };
+    recorder.start();
+    // Leave room below the server's WAV upload limit.
+    timer = setTimeout(stop, 29_000);
+    return stop;
+  } catch {
+    await context?.close().catch(() => {});
+    stream.getTracks().forEach(track => track.stop());
+    throw new Error('voiceFailed');
+  }
+}

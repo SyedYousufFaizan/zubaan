@@ -1,0 +1,12 @@
+services:
+  zubaan:
+    build: .
+    environment:
+      WISPR_API_KEY: "${WISPR_API_KEY:-}"
+    ports:
+      - "4173:4173"
+    volumes:
+      - zubaan-data:/app/.zubaan
+
+volumes:
+  zubaan-data:

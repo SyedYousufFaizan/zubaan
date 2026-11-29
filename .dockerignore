@@ -1,0 +1,8 @@
+.git
+.env
+.env.*
+.zubaan
+dist
+node_modules
+graphify-out
+.DS_Store

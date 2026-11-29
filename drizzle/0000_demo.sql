@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS demo_job (
+  id TEXT PRIMARY KEY,
+  version INTEGER NOT NULL,
+  document TEXT NOT NULL
+);

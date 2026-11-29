@@ -1,0 +1,8 @@
+.zubaan/
+dist/
+node_modules/
+graphify-out/
+.env
+.env.*
+!.env.example
+.DS_Store
