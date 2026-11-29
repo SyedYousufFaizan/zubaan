@@ -2,6 +2,8 @@
 
 Zubaan is a voice-first prototype for the Scaler × Wispr Flow hackathon. Workers can record wage terms, ask employers to confirm them, and report payments. The shared room and role links are for demonstrations. Enter fictional details for your own walkthrough.
 
+If you're contributing with a coding agent, start with [the project context and rules](AGENTS.md).
+
 ## Run the demo
 
 With Docker and Docker Compose installed, run:
