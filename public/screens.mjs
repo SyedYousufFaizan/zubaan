@@ -55,6 +55,7 @@ export function screenFactory(s) {
         s.voiceState ? `<span role="status" class="muted">${e(l(isRecording ? 'listening' : 'working'))}</span>` : '')}
       ${options.mic === false ? '' : mode()}
       ${s.detail ? notice(s.detail, 'error') : ''}
+      ${s.recordingPreview ? audioList([s.recordingPreview], s.lang) : ''}
       ${options.manual !== false || current ? `<form data-form="answer">
         <div class="field"><label for="reply">${e(l(s.answer?.source ? 'review' : 'typeReply'))}</label>
         <input id="reply" name="reply" type="text" autocomplete="off" ${s.keypad || ['amount', 'hours'].includes(s.flow?.field) ? ' inputmode="decimal"' : ''} value="${e(current?.text ?? '')}"></div>

@@ -35,6 +35,10 @@ async function serve(incoming, outgoing) {
       ...(incoming.method === 'POST' ? { body: Readable.toWeb(incoming), duplex: 'half' } : {})
     });
     let response = await api(request, store, process.env);
+    if (url.pathname === '/api/voice' && incoming.method === 'POST' && response && !response.ok) {
+      const { error } = await response.clone().json();
+      console.warn('Voice request failed:', response.status, error);
+    }
     if (!response) {
       const path = /^\/(?:ux12v31(?:\/(?:worker|employer|caseworker|query-operator))?\/?)?$/.test(url.pathname) ? '/index.html' : url.pathname;
       const file = new URL('public' + path, root);
