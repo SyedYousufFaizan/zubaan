@@ -99,6 +99,8 @@ keepPrivate|Keep private|निजी रखें|தனிப்பட்ட�
 revoke|Stop sharing|साझा करना रोकें|பகிர்வதை நிறுத்துங்கள்
 revokePrompt|Remove the shared case file?|साझा केस फ़ाइल हटाएँ?|பகிர்ந்த வழக்குக் கோப்பை அகற்றலாமா?
 noRecord|Your record is empty.|अभी कोई रिकॉर्ड नहीं है।|உங்கள் பதிவு காலியாக உள்ளது.
+noAgreement|No wage agreement saved yet.|अभी कोई वेतन समझौता दर्ज नहीं है।|ஊதிய ஒப்பந்தம் இன்னும் சேமிக்கப்படவில்லை.
+savedReports|Saved reports|सहेजी गई रिपोर्टें|சேமித்த புகார்கள்
 noCase|Nothing shared yet|अभी कुछ साझा नहीं हुआ|இன்னும் எதுவும் பகிரப்படவில்லை
 noCaseBody|Sunita chooses which entries this caseworker can see.|सुनीता चुनती हैं कि सहायता कर्मी कौन-से रिकॉर्ड देख सकें।|இந்த உதவிப் பணியாளர் பார்க்கும் பதிவுகளை சுனிதா தேர்வு செய்கிறார்.
 noEmployer|No agreement waiting|कोई शर्त पुष्टि के लिए नहीं आई|உறுதி செய்ய ஒப்பந்தம் ஏதும் வரவில்லை
@@ -196,8 +198,8 @@ employerAccount|Murugan’s account|मुरुगन की बात|மு�
 englishField|English wording for the bilingual file|दो भाषाओं वाली फ़ाइल के लिए अंग्रेज़ी में लिखें|இருமொழிக் கோப்புக்கான ஆங்கில உரை
 translationMissing|English wording to be added|अंग्रेज़ी लिखना बाकी है|ஆங்கில உரை சேர்க்கப்பட வேண்டும்
 translationHelp|Add English wording for any free-text detail you want translated in the case file.|केस फ़ाइल में जिस जानकारी का अनुवाद चाहिए, उसे अंग्रेज़ी में भी लिख सकते हैं।|வழக்குக் கோப்பில் மொழிபெயர்க்க வேண்டிய விவரத்திற்கு ஆங்கில உரையைச் சேர்க்கலாம்.
-translationSharing|Zubaan uses Sarvam AI to translate shared written terms for the employer.|काम देने वाले के लिए साझा की गई लिखित शर्तों का अनुवाद ज़ुबान Sarvam AI से करवाता है।|வேலை வழங்குபவருக்காகப் பகிர்ந்த எழுத்து நிபந்தனைகளை மொழிபெயர்க்க Zubaan, Sarvam AI ஐப் பயன்படுத்துகிறது.
-translationLoading|Translating the agreement…|शर्तों का अनुवाद हो रहा है…|ஒப்பந்தம் மொழிபெயர்க்கப்படுகிறது…
+translationSharing|Zubaan uses Sarvam AI to translate the text you share.|ज़ुबान आपके साझा किए गए लिखित विवरण का अनुवाद Sarvam AI से करवाता है।|நீங்கள் பகிரும் உரையை மொழிபெயர்க்க Zubaan, Sarvam AI ஐப் பயன்படுத்துகிறது.
+translationLoading|Translating shared records…|साझा रिकॉर्ड का अनुवाद हो रहा है…|பகிர்ந்த பதிவுகள் மொழிபெயர்க்கப்படுகின்றன…
 translationFailed|Translation is unavailable. The original wording is shown.|अनुवाद उपलब्ध नहीं है। मूल शब्द दिखाए गए हैं।|மொழிபெயர்ப்பு கிடைக்கவில்லை. அசல் சொற்கள் காட்டப்பட்டுள்ளன.
 translationKeyNotSet|Sarvam key not set. The original wording is shown.|Sarvam API कुंजी सेट नहीं है। मूल शब्द दिखाए गए हैं।|Sarvam API விசை அமைக்கப்படவில்லை. அசல் சொற்கள் காட்டப்பட்டுள்ளன.
 originalAgreement|Original agreement|मूल शर्तें|அசல் ஒப்பந்தம்

@@ -1,6 +1,6 @@
 import { t, languages, inviteHindi, voiceProviderNames } from './i18n.mjs';
-import { fields, escape as e, ico, button, notice, status, currency, localDate, localTerm, termsList, audioList,
-  currentAgreementTranslation, freeTextTerms } from './view.mjs';
+import { fields, escape as e, ico, button, notice, status, currency, localDate, localTerm, termsList, audioList } from './view.mjs';
+import { currentRoleTranslation, freeTextTerms, reportTextFields, translatableText, translationFields } from './translation.mjs';
 import { weekdays } from './interpret.mjs';
 
 export const ROOM = '/ux12v31';
@@ -132,13 +132,22 @@ export function screenFactory(s) {
     const job = s.data;
     return `<div class="dashboard">${heading(l('workerTitle'), l('workerIntro', { name: l('workerName') }), room())}
       ${errors()}<div class="dash-grid"><div>${s.draft ? panel(row(act('continue-draft', 'keepDraft', { icon: 'note', cls: 'primary' }))) : ''}
+      ${savedReports(job?.reports ?? [])}
       <section class="action-list" aria-label="${e(l('workerTitle'))}">${Object.entries(menu).map(([key, glyph]) => `<button type="button" class="action-tile" data-action="open" data-value="${key}">
         <span class="square-icon">${ico(glyph)}</span><span>${e(l(key))}</span>${ico('right', 'end')}</button>`).join('')}</section></div>
       <aside>${panel(`<h2>${e(l('voiceMenu'))}</h2>${voice()}`, 'voice-console')}
       ${job ? panel(`<h2>${e(l('agreement'))}</h2>${job.agreement ? `<div class="meta">${agreementBadge(job.agreement, job.employer)}</div>
-        <p>${e(localTerm('amount', job.agreement.terms.amount, s.lang))} · ${e(l('hours'))} ${e(localTerm('hours', job.agreement.terms.hours, s.lang))}</p>` : plain('noRecord', 'muted')}
+        <p>${e(localTerm('amount', job.agreement.terms.amount, s.lang))} · ${e(l('hours'))} ${e(localTerm('hours', job.agreement.terms.hours, s.lang))}</p>` : plain('noAgreement', 'muted')}
         ${job.share ? `<div class="meta">${status(l('shared'), 'good', 'check')}</div>` : ''}
         ${row(act('open', 'shareNow', { value: 'help', cls: 'quiet small', icon: 'shield' }))}`) : waitForData()}</aside></div></div>`;
+  }
+
+  function savedReports(reports) {
+    if (!reports.length) return '';
+    const recentFirst = reports.toSorted((a, b) => b.at.localeCompare(a.at));
+    const links = recentFirst.map(report => button('open-report',
+      `${l(report.kind)} · ${localDate(report.date, s.lang)}`, { value: report.id, icon: 'message', cls: 'small' }));
+    return panel(`<h2>${e(l('savedReports'))}</h2><div class="action-list">${links.join('')}</div>`, 'saved-reports');
   }
 
   function workerCheckIn() {
@@ -159,19 +168,19 @@ export function screenFactory(s) {
     return `<div class="differences">${items.map(([key, value]) => `<div class="amount"><strong>${e(currency(value, code))}</strong><small>${e(t(key, code))}</small></div>`).join('')}</div>`;
   }
 
-  function casePayment(record, code, showAgreement) {
+  function casePayment(record, code, showAgreement, translated) {
     return metrics(record, code, showAgreement) + `<p>${e(localDate(record.date, code))} · ${e(t(record.shift, code))}</p>` +
-      (record.reason?.original ? `<p>${e(t('reason', code))} ${e(caseText(record.reason, code, record.language))}</p>` : '');
+      (record.reason?.original ? `<p>${e(t('reason', code))} ${e(caseText(record.reason, code, record.language, translated?.reason))}</p>` : '');
   }
 
-  function caseText(detail, code, source) {
+  function caseText(detail, code, source, translated) {
     if (!detail?.original) return '';
-    return localTerm('free', detail.original, code, detail.english, source);
+    return translated ?? localTerm('free', detail.original, code, detail.english, source);
   }
 
-  function caseReport(record, code) {
+  function caseReport(record, code, translated) {
     return `<p><strong>${e(t(record.kind, code))}</strong> · ${e(localDate(record.date, code))}</p>` +
-      ['details', 'place', 'who'].map(key => `<p>${e(t(key, code))} ${e(caseText(record[key], code, record.language))}</p>`).join('');
+      reportTextFields.map(key => `<p>${e(t(key, code))} ${e(caseText(record[key], code, record.language, translated?.[key]))}</p>`).join('');
   }
 
   function flowPrompt(flow) {
@@ -248,10 +257,19 @@ export function screenFactory(s) {
 
   function translation(keys, flow) {
     if (flow.lang === 'en') return '';
-    const active = keys.filter(key => flow.values[key] && !['none', 'unknown', 'notExplained'].includes(flow.values[key]));
+    const active = keys.filter(key => translatableText(key, flow.values[key]));
     if (!active.length) return '';
     return `<details><summary>${e(l('englishField'))}</summary>${plain('translationHelp', 'muted')}
       ${active.map(key => `<div class="field"><label for="english-${key}">${e(l(key))}</label><input type="text" id="english-${key}" data-english="${key}" value="${e(flow.values.english?.[key] ?? '')}"></div>`).join('')}</details>`;
+  }
+
+  function translationStatus(translation) {
+    const state = translation?.status;
+    if (state === 'loading') return `<p role="status" class="muted">${e(l('translationLoading'))}</p>`;
+    if (state === 'translationFailed' || state === 'translationKeyNotSet') {
+      return plain(state, 'muted') + act('retry-translation', 'retry', { cls: 'small' });
+    }
+    return '';
   }
 
   function employer() {
@@ -260,16 +278,14 @@ export function screenFactory(s) {
     if (!job) return wrap(heading(l('employer'), l('employerName'), room()) + waitForData() + errors());
     if (!agreement) return wrap(heading(l('employer'), l('employerName'), room()) + panel(`<h2>${e(l('noEmployer'))}</h2>${plain('noEmployerBody')}`) + errors());
     const response = job.employer;
-    const translated = currentAgreementTranslation(agreement, s.lang, s.agreementTranslation);
-    const status = translated?.status;
-    const translationStatus = status === 'loading' ? `<p role="status" class="muted">${e(l('translationLoading'))}</p>`
-      : ['translationFailed', 'translationKeyNotSet'].includes(status) ? plain(status, 'muted') + act('retry-translation', 'retry', { cls: 'small' }) : '';
-    const original = status === 'ready'
+    const translation = currentRoleTranslation(job, 'employer', s.lang, s.roleTranslation);
+    const translated = translation?.items?.agreement;
+    const original = translated && Object.keys(translated.fields).length
       ? `<details><summary>${e(l('originalAgreement'))}</summary><div lang="${e(agreement.language)}">${termsList(agreement.terms, agreement.language)}</div></details>` : '';
     return wrap(heading(l('employerTitle'), l('employerReview'), room()) + errors() +
       panel(`<div class="meta">${agreementBadge(agreement, response)}</div><h2>${e(l('workerAccount'))}</h2>
-        ${translationStatus}${termsList(agreement.terms, s.lang, agreement.language, translated?.terms)}${original}
-        ${response && !response.accepted ? `<h2>${e(l('employerAccount'))}</h2>${termsList(response.terms, s.lang, response.language)}` : ''}
+        ${translationStatus(translation)}${termsList(agreement.terms, s.lang, agreement.language, translated?.fields)}${original}
+        ${response && !response.accepted ? `<h2>${e(l('employerAccount'))}</h2>${termsList(response.terms, s.lang, response.language, translated?.counteroffer)}` : ''}
         ${voice({ read: 'agreement' })}
         ${row(confirm('accept-employer'), act('counter-employer', 'correct'))}`), true);
   }
@@ -313,6 +329,7 @@ export function screenFactory(s) {
         ${s.confirmRevoke ? notice(l('revokePrompt')) + row(act('confirm-revoke', 'revoke', { cls: 'small danger' }), act('cancel-revoke', 'close', { cls: 'small' }))
           : row(act('revoke', 'revoke', { cls: 'small danger' }))}` : '') +
       (!list.length ? plain('noRecord') + row(act('open', 'problem', { value: 'problem', icon: 'message' })) : `<form data-form="share">
+        ${plain('translationSharing', 'muted')}
         <fieldset><legend>${e(l('shareNow'))}</legend>${list.map(([id, key, record]) => `<div class="share-item">
           ${check('entries', l(key) + ' · ' + localDate(record.date ?? record.at, s.lang), selected?.entries.has(id), id)}
           ${record.audio?.length ? check('recordings', l('includeAudio'), selected?.recordings.has(id), id, !selected?.entries.has(id)) : ''}
@@ -327,21 +344,31 @@ export function screenFactory(s) {
   function caseworker() {
     const share = s.data?.share;
     const itemList = share?.items ?? [];
-    const agreement = itemList.find(item => item.id === 'agreement');
+    const translation = currentRoleTranslation(s.data, 'caseworker', s.lang, s.roleTranslation);
     return wrap(heading(l('caseFile'), l('trained'), room()) + errors() + (!s.data ? waitForData() : !share
       ? panel(`<h2>${e(l('noCase'))}</h2>${plain('noCaseBody')}`)
       : panel(`<div class="meta">${status(l('shared'), 'good', 'shield')}${status(l(share.callback ? 'callbackYes' : 'callbackNo'))}</div>
-        <p class="muted">${e(l('version', { date: localDate(share.at, s.lang) }))}</p>${itemList.map(item => {
+        <p class="muted">${e(l('version', { date: localDate(share.at, s.lang) }))}</p>${translationStatus(translation)}${itemList.map(item => {
           const title = item.id === 'agreement' ? 'agreement' : item.kind ? 'report' : 'paymentEntry';
-          const first = item.language === 'en' ? (share.primary === 'en' ? 'hi' : share.primary) : item.language;
+          const columns = [...new Set([item.language, s.lang])];
           const showAgreement = typeof item.agreed === 'number';
-          const render = code => item.terms
-            ? termsList(item.terms, code, item.language) + (item.employer && !item.employer.accepted
-              ? `<h3>${e(t('employerAccount', code))}</h3>${termsList(item.employer.terms, code, item.employer.language)}` : '')
-            : item.kind ? caseReport(item, code) : casePayment(item, code, showAgreement);
+          const translated = translation?.items?.[item.id];
+          const targetFields = (record, values) => Object.fromEntries(translationFields(record, s.lang)
+            .map(([key]) => [key, values?.[key] ?? '—']));
+          const render = code => {
+            const fields = code === s.lang ? targetFields(item, translated?.fields) : undefined;
+            if (!item.terms) return item.kind ? caseReport(item, code, fields)
+              : casePayment(item, code, showAgreement, fields);
+            const offer = item.employer;
+            const offerLanguage = code === s.lang ? code : offer?.language;
+            const offerFields = code === s.lang ? targetFields(offer, translated?.counteroffer) : undefined;
+            return termsList(item.terms, code, item.language, fields) + (offer?.accepted === false
+              ? `<h3>${e(t('employerAccount', code))}</h3><div lang="${e(offerLanguage)}">
+                  ${termsList(offer.terms, offerLanguage, offer.language, offerFields)}</div>` : '');
+          };
           return `<article class="case-section"><h2>${e(l(title))}</h2><div class="meta">${item.terms
             ? agreementBadge(item, item.employer) : item.kind ? status(l('trained'), '', 'lock') : status(l('workerReported'))}</div>
-            <div class="case-columns">${[first, 'en'].map(code => `<div lang="${code}"><h3>${e(languages[code][0])}</h3>${render(code)}</div>`).join('')}</div>
+            <div class="case-columns">${columns.map(code => `<div lang="${e(code)}"><h3>${e(languages[code][0])}</h3>${render(code)}</div>`).join('')}</div>
             ${audioList(item.audio, s.lang)}</article>`;
         }).join('')}`)), true);
   }

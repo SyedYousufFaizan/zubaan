@@ -13,19 +13,22 @@ const terms = {
 
 function room(env) {
   let row;
+  const translations = new Map();
   const store = {
     read: () => row,
     write(version, document) {
       if (version !== (row?.version ?? 0)) return false;
       row = { version: version + 1, document };
       return true;
-    }
+    },
+    readTranslation: key => translations.get(key),
+    cacheTranslation: (key, value) => translations.set(key, value)
   };
-  return async (role, values) => {
+  return async (role, values, config = env) => {
     const request = new Request('https://demo.test/api/ux12v31/' + role, values ? {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values)
     } : {});
-    const response = await api(request, store, env);
+    const response = await api(request, store, config);
     return { status: response.status, ...(await response.json()) };
   };
 }
@@ -51,6 +54,23 @@ test('missed amounts preserve the weekday and the correction yields 500', () => 
 
 test('all nine locales cover the same interface keys', () => {
   assert.deepEqual(Object.values(localeCoverage()), Array.from({ length: 9 }, () => []));
+});
+
+test('worker home lists saved reports when there is no wage agreement', async () => {
+  const request = room();
+  const empty = await request('worker');
+  const view = data => screenFactory({ lang: 'en', role: 'worker', screen: 'worker', data }).views.worker();
+  assert.doesNotMatch(view(empty), /Saved reports/);
+  const saved = await request('worker', {
+    action: 'report', kind: 'otherConcern', details: 'No drinking water in the demo workshop.',
+    place: 'Demo workshop', date: '2026-11-30', who: 'unknown', language: 'en'
+  });
+  assert.equal(saved.status, 200);
+  const html = view(saved);
+  assert.match(html, /<h2>Saved reports<\/h2>/);
+  assert.match(html, /No wage agreement saved yet\./);
+  assert.doesNotMatch(html, /Your record is empty\./);
+  assert.ok(html.includes(`data-action="open-report" data-value="${saved.reports[0].id}"`));
 });
 
 test('the worker can finish the check-in without a key or save an uncategorized concern privately', async () => {
@@ -106,10 +126,13 @@ test('employer reads and hears translated terms while confirmation uses the Hind
   const employer = await request('employer');
   const revision = employer.agreement.revision;
   const result = await request('employer', { ...translate, agreementRevision: revision });
-  assert.deepEqual(result, { status: 200, revision, language: 'ta', terms: translations });
+  assert.equal(result.status, 200);
+  assert.equal(result.revision, revision);
+  assert.deepEqual(result.items.agreement.fields, translations);
   assert.equal(fetch.mock.callCount(), 3);
   const spoken = termSpeech(employer.agreement.terms, 'ta', 'hi', true, result.terms);
-  const screen = screenFactory({ lang: 'ta', role: 'employer', data: employer, agreementTranslation: { ...result, status: 'ready' } });
+  const screen = screenFactory({ lang: 'ta', role: 'employer', data: employer,
+    roleTranslation: { ...result, role: 'employer', status: 'ready' } });
   const displayed = screen.views.employer();
   for (const value of Object.values(translations)) {
     assert.ok(displayed.includes(value));
@@ -130,11 +153,81 @@ test('employer still sees the original agreement with translation unavailable or
   const result = await request('employer', { action: 'translateAgreement', language: 'ta', agreementRevision: revision });
   assert.deepEqual(result, { status: 503, error: 'keyNotSet' });
   const data = await request('employer');
-  const display = translation => screenFactory({ lang: 'ta', data, agreementTranslation: translation }).views.employer();
-  assert.match(display({ revision, language: 'ta', status: 'translationKeyNotSet' }), /Sarvam API விசை/);
-  const stale = display({ revision: revision + 1, language: 'ta', status: 'ready', terms: { workplace: 'Stale translation' } });
+  const display = translation => screenFactory({ lang: 'ta', data, roleTranslation: { ...translation, role: 'employer' } }).views.employer();
+  assert.match(display({ version: data.version, language: 'ta', status: 'translationKeyNotSet' }), /Sarvam API விசை/);
+  const stale = display({ version: data.version + 1, language: 'ta', status: 'ready',
+    items: { agreement: { fields: { workplace: 'Stale translation' } } } });
   assert.ok(stale.includes(terms.workplace));
   assert.doesNotMatch(stale, /Stale translation/);
+});
+
+test('the first authorized view caches translations for both roles, retaining original and manual wording', async t => {
+  const request = room({ SARVAM_API_KEY: 'sarvam-test-key' });
+  const original = { ...terms, payday: 'कल मिलेगा।', overtime: 'अतिरिक्त घंटे के लिए दोगुना वेतन', deductions: 'कटौती नहीं है।',
+    english: { deductions: 'No deductions.' } };
+  const concern = 'पीने का पानी उपलब्ध नहीं है।';
+  const reason = 'मशीन की मरम्मत के लिए कटौती हुई।';
+  const paydayInput = 'वेतन मिलने का दिन: ' + original.payday;
+  const english = new Map([
+    [original.workplace, 'Tiruppur garment unit'], [paydayInput, 'Tomorrow.'],
+    [original.overtime, 'Double pay for overtime.'], [concern, 'Drinking water is unavailable.'],
+    [reason, 'Money was deducted for machine repairs.']
+  ]);
+  const tamilWords = new Map([
+    [original.workplace, 'திருப்பூர் ஆடை அலகு'], [paydayInput, 'நாளை கிடைக்கும்.'],
+    [original.overtime, 'கூடுதல் நேரத்திற்கு இரட்டிப்பு ஊதியம்.'], [original.deductions, 'பிடித்தம் இல்லை.'],
+    [concern, 'குடிநீர் கிடைக்கவில்லை.'], [reason, 'இயந்திரப் பழுதுபார்ப்புக்காகப் பணம் பிடித்தம் செய்யப்பட்டது.']
+  ]);
+  const providerCalls = [];
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    const input = JSON.parse(options.body);
+    providerCalls.push(input);
+    assert.equal(input.source_language_code, 'hi-IN');
+    const dictionary = input.target_language_code === 'en-IN' ? english : tamilWords;
+    assert.ok(dictionary.has(input.input), 'The provider receives only visible, untranslated fields');
+    const prefix = input.input === paydayInput ? 'Payday: ' : '';
+    return Response.json({ translated_text: prefix + dictionary.get(input.input) });
+  });
+
+  const saved = await request('worker', { action: 'agreement', terms: original, requested: true, language: 'hi' });
+  const payment = await request('worker', { action: 'payment', amount: 500, shift: 'full', date: '2026-11-29', reason, language: 'hi' });
+  const report = { action: 'report', kind: 'otherConcern', date: '2026-11-30', place: original.workplace, who: 'unknown', language: 'hi' };
+  const visible = await request('worker', { ...report, details: concern });
+  const stored = await request('worker', { ...report, details: 'Private note' });
+  const version = stored.version;
+  const paymentId = payment.payments[0].id;
+  const reportId = visible.reports[0].id;
+  const caseTranslation = { action: 'translateCaseFile', language: 'en' };
+  assert.equal((await request('caseworker', { ...caseTranslation, sourceVersion: version })).status, 403);
+  const shared = await request('worker', { action: 'share', approved: true, entries: ['agreement', paymentId, reportId],
+    recordings: [], callback: false, sensitive: true, sourceVersion: version, language: 'hi' });
+  const caseData = await request('caseworker');
+  const first = await request('caseworker', { ...caseTranslation, sourceVersion: shared.version });
+  assert.equal(first.status, 200);
+  assert.equal(first.items.agreement.fields.payday, english.get(paydayInput));
+  assert.equal(first.items[reportId].fields.details, english.get(concern));
+  assert.equal(first.items[paymentId].fields.reason, english.get(reason));
+  assert.equal(providerCalls.length, 5, 'The report and agreement share one workplace translation');
+  const employerTranslation = { action: 'translateAgreement', agreementRevision: saved.agreement.revision, language: 'en' };
+  const second = await request('employer', employerTranslation, {});
+  assert.equal(second.status, 200);
+  assert.deepEqual(second.items.agreement.fields, first.items.agreement.fields);
+  assert.equal(providerCalls.length, 5, 'The employer reuses the caseworker cache without a key');
+  const html = screenFactory({ lang: 'en', role: 'caseworker', data: caseData,
+    roleTranslation: { ...first, role: 'caseworker', status: 'ready' } }).views.caseworker();
+  for (const text of [original.payday, english.get(paydayInput), concern, english.get(concern), 'No deductions.']) {
+    assert.ok(html.includes(text));
+  }
+  assert.doesNotMatch(html, /English wording to be added|Private note/);
+
+  const tamil = await request('employer', { ...employerTranslation, language: 'ta' });
+  const sameTamil = await request('caseworker', { ...caseTranslation, language: 'ta', sourceVersion: shared.version });
+  assert.equal(sameTamil.items.agreement.fields.payday, tamilWords.get(paydayInput));
+  assert.deepEqual(sameTamil.items.agreement.fields, tamil.items.agreement.fields);
+  assert.equal(providerCalls.filter(call => call.input === paydayInput).length, 2, 'Each target language has its own cache entry');
+  const later = await request('worker', { action: 'revoke' });
+  assert.equal((await request('caseworker', { ...caseTranslation, sourceVersion: shared.version })).status, 403);
+  assert.deepEqual(later.agreement.terms, saved.agreement.terms);
 });
 
 test('role suggestions recognise the worker, employer and query operator', () => {

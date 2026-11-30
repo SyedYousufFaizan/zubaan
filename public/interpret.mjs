@@ -161,7 +161,8 @@ export function declinesConcern(value) {
     noConcernReplies.some(pattern => pattern.test(reply));
 }
 export const yes = value => /^(?:yes|yes,? (?:that.s )?correct|yeah|correct|ok(?:ay)?|agreed?|हाँ|हां|जी हाँ|सही|हाँ सही है|ஆமாம்|ஆம்|சரி|হ্যাঁ|ହଁ|అవును|ಹೌದು|हो|അതെ)[.!।]?$/iu.test(normalize(value));
-export const weekdays = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+import { weekdays } from './translation.mjs';
+export { weekdays };
 const weekdayPatterns = [/sunday|रविवार|ஞாயிறு|রবিবার|ରବିବାର|ఆదివారం|ಭಾನುವಾರ|रविवार|ഞായർ/iu, /monday|सोमवार|सोमबार|திங்கள்|সোমবার|ସୋମବାର|సోమవారం|ಸೋಮವಾರ|सोमवार|തിങ്കൾ/iu,
   /tuesday|मंगलवार|செவ்வாய்|মঙ্গলবার|ମଙ୍ଗଳବାର|మంగళవారం|ಮಂಗಳವಾರ|मंगळवार|ചൊവ്വ/iu, /wednesday|बुधवार|புதன்|বুধবার|ବୁଧବାର|బుధవారం|ಬುಧವಾರ|बुधवार|ബുധൻ/iu,
   /thursday|गुरुवार|வியாழன்|বৃহস্পতিবার|ଗୁରୁବାର|గురువారం|ಗುರುವಾರ|गुरुवार|വ്യാഴം/iu, /friday|शुक्रवार|வெள்ளி|শুক্রবার|ଶୁକ୍ରବାର|శుక్రవారం|ಶುಕ್ರವಾರ|शुक्रवार|വെള്ളി/iu,

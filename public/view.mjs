@@ -1,5 +1,5 @@
 import { t, languages } from './i18n.mjs';
-import { weekdays } from './interpret.mjs';
+import { localizedValues, isDateTerm } from './translation.mjs';
 
 const paths = {
   mic: '<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-4 0h8"/>',
@@ -35,23 +35,10 @@ export const currency = (value, lang = 'en') => value === 'unknown' ? t('unknown
 export const localDate = (value, lang = 'en') => value === 'unknown' ? t('unknown', lang)
   : value ? new Intl.DateTimeFormat(languages[lang]?.[1] ?? 'en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date(value)) : '';
 export const fields = ['amount', 'hours', 'workplace', 'start', 'payday', 'overtime', 'deductions'];
-export const freeTextTerms = ['workplace', 'overtime', 'deductions'];
-export const agreementRevision = agreement => agreement?.revision ?? agreement?.at;
-
-export function needsAgreementTranslation(agreement, code) {
-  return Boolean(agreement && agreement.language !== code && freeTextTerms.some(key =>
-    agreement.terms[key] && !['unknown', 'none', 'notExplained'].includes(agreement.terms[key]) &&
-    !(code === 'en' && agreement.terms.english?.[key])));
-}
-
-export function currentAgreementTranslation(agreement, code, translation) {
-  if (agreement && translation?.revision === agreementRevision(agreement) && translation?.language === code) return translation;
-  return null;
-}
 export const localTerm = (key, value, lang, english, source = lang) => {
-  if (['unknown', 'none', 'notExplained', 'full', 'partial', ...weekdays].includes(value)) return t(value, lang);
+  if (localizedValues.includes(value)) return t(value, lang);
   if (key === 'amount') return currency(value, lang);
-  if (['date', 'start'].includes(key)) return localDate(value, lang);
+  if (['date', 'start'].includes(key) || (key === 'payday' && isDateTerm(value))) return localDate(value, lang);
   if (key === 'hours') return new Intl.NumberFormat(languages[lang]?.[1] ?? 'en-IN').format(value);
   if (lang === 'en' && source !== 'en') return english || `${t('translationMissing', lang)} (${value})`;
   return value;

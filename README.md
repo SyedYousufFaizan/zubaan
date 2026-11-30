@@ -20,6 +20,7 @@ Open [Zubaan](http://localhost:4173). The app starts without a `.env` file or AP
 4. To share selected records, open **Ask for help**, approve the items, then open the [Caseworker view](http://localhost:4173/ux12v31/caseworker).
 
 After saving an agreement or payment, Zubaan asks the worker about other concerns in their selected language. They can finish, or describe what happened and review it as a separate private report. They can choose later whether to share the report with a caseworker.
+Workers can open each saved workplace report directly from **Saved reports** on the Worker home.
 
 ## Enable live transcription
 
@@ -29,7 +30,9 @@ Select **Speak**, allow the named provider to transcribe, grant browser micropho
 
 Microphone capture needs HTTPS or localhost. Zubaan ships with conversational Sarvam Bulbul v4 Flash clips for the guide in all nine languages. These play with or without API credentials. Dynamic agreement and record readbacks use the browser’s available speech voices.
 
-The employer view formats wages, hours, dates, and weekdays in its selected language. With `SARVAM_API_KEY` configured, it sends the shared workplace, overtime, and deduction text to Sarvam for translation. Screen and readback use the same translations. The worker’s original wording stays in the saved agreement and confirmation remains tied to its original revision. If translation is unavailable, the employer can still review the original. [Sarvam translation API](https://docs.sarvam.ai/api-reference/text/translate-text)
+The Employer and Caseworker views format wages, hours, dates, and weekdays in the selected language. With `SARVAM_API_KEY` configured, they translate the shared free-text terms, including written payday phrases. The Caseworker view shows the original alongside the selected language, which defaults to English. Employer readback uses the same translated terms shown on screen.
+
+Both views look up each piece of text in the same database cache by original wording, source language, and target language before using Sarvam. Worker-entered English takes priority in the English view. The app preserves the original records and uses only the terms visible to each role. Cached translations still load without a key, and the original remains available if a translation is missing. [Sarvam translation API](https://docs.sarvam.ai/api-reference/text/translate-text)
 
 To regenerate bundled clips after editing the localized prompts, install FFmpeg and run `node --env-file=.env scripts/generate-prompts.mjs` with a Sarvam key in your local `.env`. Pass specific MP3 filenames to regenerate just those clips. This is a one-time synthesis step that uses only the app’s built-in interface copy.
 
