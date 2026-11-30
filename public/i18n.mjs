@@ -173,6 +173,10 @@ unpaid|Unpaid wages|बकाया वेतन|செலுத்தப்ப�
 forced|Forced overtime|ज़बरदस्ती अतिरिक्त काम|கட்டாயக் கூடுதல் வேலை
 injury|Injury|चोट|காயம்
 harassment|Harassment|उत्पीड़न|துன்புறுத்தல்
+otherConcern|Other work concern|काम की कोई और परेशानी|வேலையில் வேறு கவலை
+workCheckIn|Is there anything else at work that’s causing you trouble or concern?|क्या काम पर कोई और परेशानी या चिंता है?|வேலையில் வேறு ஏதாவது சிக்கல் அல்லது கவலை இருக்கிறதா?
+checkInConcern|Describe a concern|परेशानी बताएँ|சிக்கலைச் சொல்லுங்கள்
+checkInDone|No, I’m done|नहीं, बस इतना ही|இல்லை, அவ்வளவுதான்
 problemPrompt|What kind of problem would you like to record?|आप किस तरह की समस्या दर्ज करना चाहते हैं?|எந்த வகையான சிக்கலைப் பதிவு செய்ய விரும்புகிறீர்கள்?
 details|What happened?|क्या हुआ?|என்ன நடந்தது?
 place|Where did it happen?|यह कहाँ हुआ?|எங்கே நடந்தது?
@@ -192,6 +196,11 @@ employerAccount|Murugan’s account|मुरुगन की बात|மு�
 englishField|English wording for the bilingual file|दो भाषाओं वाली फ़ाइल के लिए अंग्रेज़ी में लिखें|இருமொழிக் கோப்புக்கான ஆங்கில உரை
 translationMissing|English wording to be added|अंग्रेज़ी लिखना बाकी है|ஆங்கில உரை சேர்க்கப்பட வேண்டும்
 translationHelp|Add English wording for any free-text detail you want translated in the case file.|केस फ़ाइल में जिस जानकारी का अनुवाद चाहिए, उसे अंग्रेज़ी में भी लिख सकते हैं।|வழக்குக் கோப்பில் மொழிபெயர்க்க வேண்டிய விவரத்திற்கு ஆங்கில உரையைச் சேர்க்கலாம்.
+translationSharing|Zubaan uses Sarvam AI to translate shared written terms for the employer.|काम देने वाले के लिए साझा की गई लिखित शर्तों का अनुवाद ज़ुबान Sarvam AI से करवाता है।|வேலை வழங்குபவருக்காகப் பகிர்ந்த எழுத்து நிபந்தனைகளை மொழிபெயர்க்க Zubaan, Sarvam AI ஐப் பயன்படுத்துகிறது.
+translationLoading|Translating the agreement…|शर्तों का अनुवाद हो रहा है…|ஒப்பந்தம் மொழிபெயர்க்கப்படுகிறது…
+translationFailed|Translation is unavailable. The original wording is shown.|अनुवाद उपलब्ध नहीं है। मूल शब्द दिखाए गए हैं।|மொழிபெயர்ப்பு கிடைக்கவில்லை. அசல் சொற்கள் காட்டப்பட்டுள்ளன.
+translationKeyNotSet|Sarvam key not set. The original wording is shown.|Sarvam API कुंजी सेट नहीं है। मूल शब्द दिखाए गए हैं।|Sarvam API விசை அமைக்கப்படவில்லை. அசல் சொற்கள் காட்டப்பட்டுள்ளன.
+originalAgreement|Original agreement|मूल शर्तें|அசல் ஒப்பந்தம்
 version|Last updated {date}|आखिरी बदलाव {date}|கடைசியாக மாற்றியது {date}
 saved|Saved|सहेजा गया|சேமிக்கப்பட்டது
 unavailable|The shared record is unavailable. Please try again.|साझा रिकॉर्ड नहीं खुल रहा है। फिर से कोशिश करें।|பகிர்ந்த பதிவு கிடைக்கவில்லை. மீண்டும் முயற்சி செய்யுங்கள்.

@@ -16,7 +16,10 @@ const speakers = {
 };
 const directory = new URL('../public/audio/', import.meta.url);
 const filenames = new Set(await readdir(directory));
-for (const code of Object.keys(languages)) filenames.add(`prompt-${code}-explain-sarvam.mp3`);
+for (const code of Object.keys(languages)) {
+  filenames.add(`prompt-${code}-explain-sarvam.mp3`);
+  filenames.add(`prompt-${code}-workCheckIn.mp3`);
+}
 const prompts = [...filenames].flatMap(filename => {
   const prompt = /^prompt-([a-z]{2})-(.+)\.mp3$/.exec(filename);
   if (prompt) {

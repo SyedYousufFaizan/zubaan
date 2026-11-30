@@ -15,9 +15,11 @@ docker compose up --build
 Open [Zubaan](http://localhost:4173). The app starts without a `.env` file or API key. When neither transcription provider is configured, the voice controls show **Wispr key not set** and you can type your own answers. The SQLite record persists in the `zubaan-data` Docker volume.
 
 1. Open the [Worker view](http://localhost:4173/ux12v31/worker) and tap your language. A fresh room opens the first wage question. If you already have a record or draft, the app reads the worker menu so you can choose what to do. Speak or type your wage and shift length, answer the follow-up questions, review the terms, then request employer confirmation.
-2. Open the [Employer view](http://localhost:4173/ux12v31/employer) in another tab. Read or play the terms, then confirm them or give a different amount.
+2. Open the [Employer view](http://localhost:4173/ux12v31/employer) in another tab. With Sarvam configured, the employer sees the shared terms in Tamil by default and can read them aloud. **Original agreement** opens the worker's original wording. Confirm the terms or give a different amount.
 3. Report a payment in the worker view. If an employer confirmed the terms and you report a full shift, Zubaan compares the amount received with the agreed wage.
 4. To share selected records, open **Ask for help**, approve the items, then open the [Caseworker view](http://localhost:4173/ux12v31/caseworker).
+
+After saving an agreement or payment, Zubaan asks the worker about other concerns in their selected language. They can finish, or describe what happened and review it as a separate private report. They can choose later whether to share the report with a caseworker.
 
 ## Enable live transcription
 
@@ -25,7 +27,9 @@ Copy `.env.example` to `.env` and replace the placeholder for your provider: `WI
 
 Select **Speak**, allow the named provider to transcribe, grant browser microphone access, and tap **Stop recording** when finished. Zubaan sends mono PCM WAV audio at 16 kHz to the selected provider and puts the returned text in an editable field. Sarvam uses `saaras:v4` in `transcribe` mode for clips up to 30 seconds. Review the text before continuing. [Wispr REST API](https://api-docs.wisprflow.ai/rest_api_transcribe) · [Sarvam speech-to-text API](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe)
 
-Microphone capture needs HTTPS or localhost. Zubaan ships with conversational Sarvam Bulbul v4 Flash clips for the guide in all nine languages. These play with or without API credentials. Dynamic agreement and record readbacks use the browser’s available speech voices. Wages, hours, and weekdays are formatted in the selected language. Free-text terms keep their original wording unless the worker supplies an English version for the English view.
+Microphone capture needs HTTPS or localhost. Zubaan ships with conversational Sarvam Bulbul v4 Flash clips for the guide in all nine languages. These play with or without API credentials. Dynamic agreement and record readbacks use the browser’s available speech voices.
+
+The employer view formats wages, hours, dates, and weekdays in its selected language. With `SARVAM_API_KEY` configured, it sends the shared workplace, overtime, and deduction text to Sarvam for translation. Screen and readback use the same translations. The worker’s original wording stays in the saved agreement and confirmation remains tied to its original revision. If translation is unavailable, the employer can still review the original. [Sarvam translation API](https://docs.sarvam.ai/api-reference/text/translate-text)
 
 To regenerate bundled clips after editing the localized prompts, install FFmpeg and run `node --env-file=.env scripts/generate-prompts.mjs` with a Sarvam key in your local `.env`. Pass specific MP3 filenames to regenerate just those clips. This is a one-time synthesis step that uses only the app’s built-in interface copy.
 

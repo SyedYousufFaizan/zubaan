@@ -2,7 +2,7 @@ export const ROOM = 'ux12v31';
 export const ROLES = ['worker', 'employer', 'caseworker'];
 export const LANGUAGES = ['hi', 'ta', 'bn', 'or', 'te', 'kn', 'mr', 'ml', 'en'];
 export const TERM_FIELDS = ['amount', 'hours', 'workplace', 'start', 'payday', 'overtime', 'deductions'];
-export const INCIDENTS = ['unpaid', 'forced', 'injury', 'harassment'];
+export const INCIDENTS = ['unpaid', 'forced', 'injury', 'harassment', 'otherConcern'];
 
 const initial = () => ({ agreement: null, employer: null, payments: [], reports: [], share: null });
 const clean = (value, max = 500) => typeof value === 'string' ? value.trim().slice(0, max) : '';

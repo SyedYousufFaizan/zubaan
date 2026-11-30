@@ -149,6 +149,17 @@ export function hours(value, standalone = false) {
 
 export const unknown = value => /^(?:unknown|i don.t know|don.t know|पता नहीं|पता ना|मालूम नहीं|தெரியவில்லை|জানি না|ଜାଣିନି|తెలియదు|ಗೊತ್ತಿಲ್ಲ|माहित नाही|അറിയില്ല)[.!।]?$/iu.test(normalize(value));
 export const none = value => /^(?:none|no|nothing|नहीं|कुछ नहीं|कोई नहीं|இல்லை|কিছু নেই|ନାହିଁ|లేదు|ಇಲ್ಲ|नाही|ഇല്ല)[.!।]?$/iu.test(normalize(value));
+const noConcernReplies = [
+  /^(?:no (?:other )?(?:problems?|issues?|concerns?)(?: at work)?|no nothing else|everything is fine|all good)$/u,
+  /^(?:सब ठीक है|(?:नहीं )?कोई(?: और)?(?: भी)? (?:समस्या|परेशानी|दिक्कत) नहीं(?: है)?)$/u,
+  /^(?:(?:வேறு )?(?:சிக்கல்|பிரச்சனை|கவலை) இல்லை|எல்லாம் சரி)$/u,
+  /^(?:কোনো সমস্যা নেই|କୌଣସି ସମସ୍ୟା ନାହିଁ|ఏ సమస్య లేదు|ಯಾವ ಸಮಸ್ಯೆಯೂ ಇಲ್ಲ|काही अडचण नाही|പ്രശ്നമൊന്നുമില്ല)$/u
+];
+export function declinesConcern(value) {
+  const reply = normalize(value).replace(/[,.!?।]+/gu, ' ').replace(/\s+/gu, ' ').trim();
+  return none(reply) || intent(value, ['checkInDone']) === 'checkInDone' ||
+    noConcernReplies.some(pattern => pattern.test(reply));
+}
 export const yes = value => /^(?:yes|yes,? (?:that.s )?correct|yeah|correct|ok(?:ay)?|agreed?|हाँ|हां|जी हाँ|सही|हाँ सही है|ஆமாம்|ஆம்|சரி|হ্যাঁ|ହଁ|అవును|ಹೌದು|हो|അതെ)[.!।]?$/iu.test(normalize(value));
 export const weekdays = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const weekdayPatterns = [/sunday|रविवार|ஞாயிறு|রবিবার|ରବିବାର|ఆదివారం|ಭಾನುವಾರ|रविवार|ഞായർ/iu, /monday|सोमवार|सोमबार|திங்கள்|সোমবার|ସୋମବାର|సోమవారం|ಸೋಮವಾರ|सोमवार|തിങ്കൾ/iu,

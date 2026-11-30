@@ -1,10 +1,11 @@
 import { t, languages, inviteHindi, voiceProviderNames } from './i18n.mjs';
-import { fields, escape as e, ico, button, notice, status, currency, localDate, localTerm, termsList, audioList } from './view.mjs';
+import { fields, escape as e, ico, button, notice, status, currency, localDate, localTerm, termsList, audioList,
+  currentAgreementTranslation, freeTextTerms } from './view.mjs';
 import { weekdays } from './interpret.mjs';
 
 export const ROOM = '/ux12v31';
 export const roles = ['worker', 'employer', 'caseworker'];
-export const incidents = ['unpaid', 'forced', 'injury', 'harassment'];
+export const incidents = ['unpaid', 'forced', 'injury', 'harassment', 'otherConcern'];
 export const menu = { job: 'note', payment: 'wallet', problem: 'message', history: 'clock', help: 'heart' };
 const bars = [8, 15, 26, 16, 39, 63, 38, 67, 92, 75, 35, 62, 95, 105, 83, 54, 24, 29, 57, 92, 113, 91, 56, 30, 22, 40, 59, 27, 15, 10, 24, 15, 8];
 export const agreementState = (agreement, employer) => employer?.accepted ? ['confirmed', 'good', 'check']
@@ -140,6 +141,12 @@ export function screenFactory(s) {
         ${row(act('open', 'shareNow', { value: 'help', cls: 'quiet small', icon: 'shield' }))}`) : waitForData()}</aside></div></div>`;
   }
 
+  function workerCheckIn() {
+    return wrap(heading(l('workCheckIn')) + panel(errors() +
+      row(act('check-in-concern', 'checkInConcern', { cls: 'primary big', icon: 'message' }),
+        act('finish-check-in', 'checkInDone', { cls: 'big' })) + voice()));
+  }
+
   function agreementBadge(agreement, response) {
     const [key, kind, icon] = agreementState(agreement, response);
     return status(l(key), kind, icon);
@@ -218,7 +225,8 @@ export function screenFactory(s) {
       body += `<h2>${e(l('correction'))}</h2>` + row(...keys.map(key => act('edit-field', key, { value: key, cls: 'small' }))) +
         voice() + row(act('return-review', 'back', { cls: 'quiet small' }));
     } else if (flow.stage === 'permission') {
-      body += plain('employerPermission') + row(act('save-agreement', 'sendTerms', { value: 'yes', cls: 'primary', icon: 'check' }),
+      body += plain('employerPermission') + plain('translationSharing', 'muted') +
+        row(act('save-agreement', 'sendTerms', { value: 'yes', cls: 'primary', icon: 'check' }),
         act('save-agreement', 'keepPrivate', { value: 'no' }), speaker('prompt', l('hear')));
     }
     return wrap(heading(title, prompt, room()) + panel(body) + row(back(), s.role === 'worker' ? act('pause', 'resumeLater', { cls: 'quiet small' }) : ''), true);
@@ -235,7 +243,7 @@ export function screenFactory(s) {
       return caseReport({ ...value, language: s.lang, ...Object.fromEntries(['details', 'place', 'who'].map(key => [key, { original: value[key], english: value.english?.[key] }])) }, s.lang) +
         translation(['details', 'place', 'who'], flow);
     }
-    return termsList(value, s.lang, flow.lang) + translation(['workplace', 'overtime', 'deductions'], flow);
+    return termsList(value, s.lang, flow.lang) + translation(freeTextTerms, flow);
   }
 
   function translation(keys, flow) {
@@ -252,9 +260,15 @@ export function screenFactory(s) {
     if (!job) return wrap(heading(l('employer'), l('employerName'), room()) + waitForData() + errors());
     if (!agreement) return wrap(heading(l('employer'), l('employerName'), room()) + panel(`<h2>${e(l('noEmployer'))}</h2>${plain('noEmployerBody')}`) + errors());
     const response = job.employer;
+    const translated = currentAgreementTranslation(agreement, s.lang, s.agreementTranslation);
+    const status = translated?.status;
+    const translationStatus = status === 'loading' ? `<p role="status" class="muted">${e(l('translationLoading'))}</p>`
+      : ['translationFailed', 'translationKeyNotSet'].includes(status) ? plain(status, 'muted') + act('retry-translation', 'retry', { cls: 'small' }) : '';
+    const original = status === 'ready'
+      ? `<details><summary>${e(l('originalAgreement'))}</summary><div lang="${e(agreement.language)}">${termsList(agreement.terms, agreement.language)}</div></details>` : '';
     return wrap(heading(l('employerTitle'), l('employerReview'), room()) + errors() +
       panel(`<div class="meta">${agreementBadge(agreement, response)}</div><h2>${e(l('workerAccount'))}</h2>
-        ${termsList(agreement.terms, s.lang, agreement.language)}
+        ${translationStatus}${termsList(agreement.terms, s.lang, agreement.language, translated?.terms)}${original}
         ${response && !response.accepted ? `<h2>${e(l('employerAccount'))}</h2>${termsList(response.terms, s.lang, response.language)}` : ''}
         ${voice({ read: 'agreement' })}
         ${row(confirm('accept-employer'), act('counter-employer', 'correct'))}`), true);
@@ -344,5 +358,6 @@ export function screenFactory(s) {
       <p role="status" id="invite-status" class="muted"></p></dialog>`;
   }
 
-  return { header, footer, roleNavigation, invite, flowPrompt, consentText, views: { landing, language, workerLanguage, join, consent, role, worker, employer, caseworker, flow: flowForm, history, help } };
+  return { header, footer, roleNavigation, invite, flowPrompt, consentText, views: { landing, language, workerLanguage, join, consent, role, worker,
+    workerCheckIn, employer, caseworker, flow: flowForm, history, help } };
 }

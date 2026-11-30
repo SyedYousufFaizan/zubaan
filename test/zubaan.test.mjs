@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { api } from '../server/api.mjs';
-import { localeCoverage } from '../public/i18n.mjs';
-import { amount, dateFrom, hours, intent, weekday } from '../public/interpret.mjs';
+import { languages, localeCoverage, t as label } from '../public/i18n.mjs';
+import { amount, dateFrom, hours, intent, weekday, declinesConcern } from '../public/interpret.mjs';
 import { termSpeech } from '../public/view.mjs';
 import { screenFactory } from '../public/screens.mjs';
 
@@ -11,7 +11,7 @@ const terms = {
   payday: 'monday', overtime: 'unknown', deductions: 'unknown'
 };
 
-function room() {
+function room(env) {
   let row;
   const store = {
     read: () => row,
@@ -25,7 +25,7 @@ function room() {
     const request = new Request('https://demo.test/api/ux12v31/' + role, values ? {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values)
     } : {});
-    const response = await api(request, store);
+    const response = await api(request, store, env);
     return { status: response.status, ...(await response.json()) };
   };
 }
@@ -51,6 +51,90 @@ test('missed amounts preserve the weekday and the correction yields 500', () => 
 
 test('all nine locales cover the same interface keys', () => {
   assert.deepEqual(Object.values(localeCoverage()), Array.from({ length: 9 }, () => []));
+});
+
+test('the worker can finish the check-in without a key or save an uncategorized concern privately', async () => {
+  for (const code of Object.keys(languages)) assert.equal(declinesConcern(label('checkInDone', code)), true);
+  for (const reply of ['No problems.', 'नहीं, कोई परेशानी नहीं है।', 'வேறு சிக்கல் இல்லை.']) {
+    assert.equal(declinesConcern(reply), true);
+  }
+  for (const concern of ['No gloves were provided.', 'पीने का पानी नहीं है।']) {
+    assert.equal(declinesConcern(concern), false);
+  }
+  const screen = screenFactory({ lang: 'hi', role: 'worker', screen: 'workerCheckIn', voiceError: 'keyNotSet' }).views.workerCheckIn();
+  assert.match(screen, /काम पर कोई और परेशानी या चिंता/);
+  assert.match(screen, /data-action="check-in-concern"/);
+  assert.match(screen, /data-action="finish-check-in"/);
+  assert.match(screen, /data-form="answer"/);
+
+  const request = room();
+  const details = 'पीने का पानी नहीं है।';
+  const saved = await request('worker', { action: 'report', kind: 'otherConcern', details, place: 'डेमो मिल',
+    date: '2026-11-30', who: 'unknown', language: 'hi' });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.reports[0].details.original, details);
+  assert.equal((await request('caseworker')).share, null);
+  assert.equal((await request('employer')).reports, undefined);
+});
+
+test('employer reads and hears translated terms while confirmation uses the Hindi original', async t => {
+  const request = room({ SARVAM_API_KEY: 'sarvam-test-key' });
+  const original = { ...terms, overtime: 'अतिरिक्त घंटे के लिए दोगुना वेतन', deductions: 'खाने के लिए 20 रुपये' };
+  const translations = {
+    workplace: 'திருப்பூர் ஆடை அலகு', overtime: 'கூடுதல் நேரத்துக்கு இரட்டிப்பு ஊதியம்', deductions: 'உணவுக்கு 20 ரூபாய்'
+  };
+  const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, 'https://api.sarvam.ai/translate');
+    assert.equal(options.headers['api-subscription-key'], 'sarvam-test-key');
+    const body = JSON.parse(options.body);
+    assert.equal(body.source_language_code, 'hi-IN');
+    assert.equal(body.target_language_code, 'ta-IN');
+    assert.equal(body.model, 'sarvam-translate:v1');
+    const field = Object.keys(translations).find(key => original[key] === body.input);
+    assert.ok(field, 'Only the shared free-text terms are sent');
+    return Response.json({ translated_text: translations[field] });
+  });
+
+  const draft = await request('worker', { action: 'agreement', terms: original, language: 'hi', requested: false });
+  const translate = { action: 'translateAgreement', language: 'ta', agreementRevision: draft.agreement.revision };
+  assert.equal((await request('employer', translate)).status, 403);
+  const shared = await request('worker', { action: 'agreement', terms: original, language: 'hi', requested: true,
+    previousRevision: draft.agreement.revision });
+  assert.equal((await request('employer', translate)).status, 409);
+  assert.equal(fetch.mock.callCount(), 0);
+
+  const employer = await request('employer');
+  const revision = employer.agreement.revision;
+  const result = await request('employer', { ...translate, agreementRevision: revision });
+  assert.deepEqual(result, { status: 200, revision, language: 'ta', terms: translations });
+  assert.equal(fetch.mock.callCount(), 3);
+  const spoken = termSpeech(employer.agreement.terms, 'ta', 'hi', true, result.terms);
+  const screen = screenFactory({ lang: 'ta', role: 'employer', data: employer, agreementTranslation: { ...result, status: 'ready' } });
+  const displayed = screen.views.employer();
+  for (const value of Object.values(translations)) {
+    assert.ok(displayed.includes(value));
+    assert.ok(spoken.includes(value));
+  }
+  assert.doesNotMatch(spoken, /\p{Script=Devanagari}/u);
+  assert.ok(displayed.includes('<details><summary>அசல் ஒப்பந்தம்</summary>'));
+  assert.ok(displayed.includes(original.workplace));
+  const accepted = await request('employer', { action: 'employer', agreementRevision: revision, terms: employer.agreement.terms, language: 'hi' });
+  assert.equal(accepted.employer.accepted, true);
+  assert.deepEqual((await request('worker')).agreement, shared.agreement);
+});
+
+test('employer still sees the original agreement with translation unavailable or stale', async () => {
+  const request = room();
+  const saved = await request('worker', { action: 'agreement', terms, language: 'hi', requested: true });
+  const revision = saved.agreement.revision;
+  const result = await request('employer', { action: 'translateAgreement', language: 'ta', agreementRevision: revision });
+  assert.deepEqual(result, { status: 503, error: 'keyNotSet' });
+  const data = await request('employer');
+  const display = translation => screenFactory({ lang: 'ta', data, agreementTranslation: translation }).views.employer();
+  assert.match(display({ revision, language: 'ta', status: 'translationKeyNotSet' }), /Sarvam API விசை/);
+  const stale = display({ revision: revision + 1, language: 'ta', status: 'ready', terms: { workplace: 'Stale translation' } });
+  assert.ok(stale.includes(terms.workplace));
+  assert.doesNotMatch(stale, /Stale translation/);
 });
 
 test('role suggestions recognise the worker, employer and query operator', () => {

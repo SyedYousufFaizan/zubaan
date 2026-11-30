@@ -2,15 +2,23 @@ import { LANGUAGES, ROLES, ROOM, applyJob, readJob, viewJob } from './domain.mjs
 
 const WISPR = 'https://platform-api.wisprflow.ai/api/v1/dash/api';
 const SARVAM = 'https://api.sarvam.ai/speech-to-text';
+const SARVAM_TRANSLATE = 'https://api.sarvam.ai/translate';
 const MAX_BODY = 3_000_000;
 const SARVAM_MAX_WAV_BYTES = 44 + 30 * 16_000 * 2;
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 
+function sarvamKey(env) {
+  const key = env.SARVAM_API_KEY?.trim();
+  return key && key !== '<PASTE_YOUR_SARVAM_API_KEY_HERE>' ? key : '';
+}
+
+const sarvamLocale = language => language === 'or' ? 'od-IN' : language + '-IN';
+
 function voiceProvider(env) {
   const wispr = env.WISPR_API_KEY?.trim();
   if (wispr && wispr !== '<PASTE_YOUR_WISPR_API_KEY_HERE>') return { name: 'wispr', key: wispr };
-  const sarvam = env.SARVAM_API_KEY?.trim();
-  if (sarvam && sarvam !== '<PASTE_YOUR_SARVAM_API_KEY_HERE>') return { name: 'sarvam', key: sarvam };
+  const sarvam = sarvamKey(env);
+  if (sarvam) return { name: 'sarvam', key: sarvam };
   return null;
 }
 
@@ -67,7 +75,7 @@ async function transcribeVoice(provider, { audio, language }) {
       form.set('file', new Blob([wave], { type: 'audio/wav' }), 'recording.wav');
       form.set('model', 'saaras:v4');
       form.set('mode', 'transcribe');
-      form.set('language_code', language === 'or' ? 'od-IN' : language + '-IN');
+      form.set('language_code', sarvamLocale(language));
       upstream = await fetch(SARVAM, {
         method: 'POST', headers: { 'api-subscription-key': provider.key }, body: form, signal
       });
@@ -112,6 +120,47 @@ function allowed(key) {
   return true;
 }
 
+async function translateAgreement(request, store, env, agreement, { agreementRevision, language }) {
+  if (!agreement?.requested) return json({ error: 'forbidden' }, 403);
+  const revision = agreement.revision ?? agreement.at;
+  if (agreementRevision !== revision) return json({ error: 'conflict' }, 409);
+  if (!LANGUAGES.includes(language)) return json({ error: 'invalid' }, 422);
+  const source = agreement.language;
+  const terms = agreement.terms;
+  const fields = source === language ? [] : ['workplace', 'overtime', 'deductions'].filter(field =>
+    terms[field] && !['none', 'unknown', 'notExplained'].includes(terms[field]) &&
+    !(language === 'en' && terms.english?.[field]));
+  if (!fields.length) return json({ revision, language, terms: {} });
+  const key = sarvamKey(env);
+  if (!key) return json({ error: 'keyNotSet' }, 503);
+  if (!allowed('translate:' + (request.headers.get('CF-Connecting-IP') ?? 'local'))) return json({ error: 'rate' }, 429);
+  const signal = AbortSignal.timeout(10_000);
+  try {
+    const translated = await Promise.all(fields.map(async field => {
+      const response = await fetch(SARVAM_TRANSLATE, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'api-subscription-key': key },
+        body: JSON.stringify({
+          input: terms[field], source_language_code: sarvamLocale(source), target_language_code: sarvamLocale(language),
+          model: 'sarvam-translate:v1'
+        }),
+        signal
+      });
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new Error('translation failed');
+      }
+      const { translated_text: text } = await response.json();
+      if (typeof text !== 'string' || !text.trim() || text.length > 2_000) throw new Error('invalid translation');
+      return [field, text.trim()];
+    }));
+    const current = readJob(await store.read()).agreement;
+    if (!current?.requested || (current.revision ?? current.at) !== revision) return json({ error: 'conflict' }, 409);
+    return json({ revision, language, terms: Object.fromEntries(translated) });
+  } catch {
+    return json({ error: 'translationFailed' }, 502);
+  }
+}
+
 export async function api(request, store, env = {}) {
   const route = new URL(request.url);
   if (!route.pathname.startsWith('/api/')) return null;
@@ -139,6 +188,7 @@ export async function api(request, store, env = {}) {
     if (role === 'caseworker') return json({ error: 'forbidden' }, 403);
     const body = await input(request);
     const job = readJob(await store.read());
+    if (role === 'employer' && body.action === 'translateAgreement') return translateAgreement(request, store, env, job.agreement, body);
     const result = applyJob(job, role, body);
     if (result.code) return json({ error: result.code }, result.status);
     if (!await store.write(result.version, JSON.stringify(result.next))) return json({ error: 'conflict' }, 409);

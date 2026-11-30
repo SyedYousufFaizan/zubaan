@@ -35,6 +35,19 @@ export const currency = (value, lang = 'en') => value === 'unknown' ? t('unknown
 export const localDate = (value, lang = 'en') => value === 'unknown' ? t('unknown', lang)
   : value ? new Intl.DateTimeFormat(languages[lang]?.[1] ?? 'en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date(value)) : '';
 export const fields = ['amount', 'hours', 'workplace', 'start', 'payday', 'overtime', 'deductions'];
+export const freeTextTerms = ['workplace', 'overtime', 'deductions'];
+export const agreementRevision = agreement => agreement?.revision ?? agreement?.at;
+
+export function needsAgreementTranslation(agreement, code) {
+  return Boolean(agreement && agreement.language !== code && freeTextTerms.some(key =>
+    agreement.terms[key] && !['unknown', 'none', 'notExplained'].includes(agreement.terms[key]) &&
+    !(code === 'en' && agreement.terms.english?.[key])));
+}
+
+export function currentAgreementTranslation(agreement, code, translation) {
+  if (agreement && translation?.revision === agreementRevision(agreement) && translation?.language === code) return translation;
+  return null;
+}
 export const localTerm = (key, value, lang, english, source = lang) => {
   if (['unknown', 'none', 'notExplained', 'full', 'partial', ...weekdays].includes(value)) return t(value, lang);
   if (key === 'amount') return currency(value, lang);
@@ -44,13 +57,19 @@ export const localTerm = (key, value, lang, english, source = lang) => {
   return value;
 };
 
-export const termsList = (terms, lang, source = lang) => `<dl class="terms">${fields.map(key =>
-  `<dt>${escape(t(key, lang))}</dt><dd>${escape(localTerm(key, terms[key], lang, terms.english?.[key], source))}</dd>`).join('')}</dl>`;
+const agreementTerm = (terms, key, code, source, translated) =>
+  translated?.[key] ?? localTerm(key, terms[key], code, terms.english?.[key], source);
 
-export function termSpeech(terms, code, source, employer = false) {
-  const read = key => localTerm(key, terms[key], code, terms.english?.[key], source);
+export const termsList = (terms, lang, source = lang, translated) => `<dl class="terms">${fields.map(key =>
+  `<dt>${escape(t(key, lang))}</dt><dd>${escape(agreementTerm(terms, key, lang, source, translated))}</dd>`).join('')}</dl>`;
+
+export function termSpeech(terms, code, source, employer = false, translated) {
+  const read = key => agreementTerm(terms, key, code, source, translated);
   const remainder = (employer && code === 'ta' ? ['workplace', 'start', 'overtime', 'deductions'] : fields)
-    .map(key => `${t(key, code)}. ${read(key)}.`).join(' ');
+    .map(key => {
+      const value = String(read(key));
+      return `${t(key, code)}. ${value}${/[.!?।]$/.test(value) ? '' : '.'}`;
+    }).join(' ');
   if (employer && code === 'ta' && typeof terms.hours === 'number' && typeof terms.amount === 'number') {
     return `${remainder} ${read('hours')} மணி நேரத்துக்கு ${terms.amount} ரூபாய். சம்பளம் ${read('payday')}. சரியா?`;
   }
