@@ -20,6 +20,7 @@ const paths = {
   heart: '<path d="M20 8a4 4 0 0 0-8-1 4 4 0 0 0-8 1c0 4 8 9 8 9s8-5 8-9Z"/>',
   play: '<path d="m8 5 12 7-12 7V5Z"/>',
   pause: '<path d="M9 5v14m6-14v14"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="1"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   hand: '<path d="M10 13V4.5a1.5 1.5 0 0 1 3 0V11a1.5 1.5 0 0 1 3 .1V12a1.5 1.5 0 0 1 3 .1V13a1.5 1.5 0 0 1 3 .1V17a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.6-2.1L6 15.7a1.6 1.6 0 0 1 2.4-2L10 15"/>'

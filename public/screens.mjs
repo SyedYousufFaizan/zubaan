@@ -2,6 +2,7 @@ import { t, languages, inviteHindi, voiceProviderNames } from './i18n.mjs';
 import { fields, escape as e, ico, button, notice, status, currency, localDate, localTerm, termsList, audioList,
   currentAgreementTranslation, freeTextTerms } from './view.mjs';
 import { weekdays } from './interpret.mjs';
+import { recordingLimit } from './voice.mjs';
 
 export const ROOM = '/ux12v31';
 export const roles = ['worker', 'employer', 'caseworker'];
@@ -48,17 +49,22 @@ export function screenFactory(s) {
     const hear = speaker(options.read ?? 'prompt', l('hear'), busy || isRecording);
     const mic = options.mic === false || !s.voiceProvider ? '' :
       act('mic', isRecording ? 'stopRecording' : 'mic', {
-        icon: isRecording ? 'pause' : 'mic', cls: workerVoice ? 'primary big' : 'small', disabled: busy
+        icon: isRecording ? 'stop' : 'mic', cls: (workerVoice ? 'primary big' : 'small') + (isRecording ? ' recording-stop' : ''), disabled: busy
       });
     return `<div class="voice-tools">
       ${row(...(workerVoice ? [mic, hear] : [hear, mic]),
-        s.voiceState ? `<span role="status" class="muted">${e(l(isRecording ? 'listening' : 'working'))}</span>` : '')}
+        isRecording ? `<span class="status alert voice-recording">${e(l('listening'))}</span>`
+          : s.voiceState ? `<span class="muted">${e(l(s.voiceState))}</span>` : '')}
+      ${isRecording ? `<div class="mic-feedback">
+        <meter id="mic-level" aria-label="${e(l('micLevel'))}" min="0" max="1" value="0"></meter>
+        <span aria-hidden="true"><span id="mic-elapsed">0:00</span> / 0:${recordingLimit}</span>
+      </div><p id="mic-quiet" class="muted" role="status" hidden>${e(l('micQuiet'))}</p>` : ''}
       ${options.mic === false ? '' : mode()}
       ${s.detail ? notice(s.detail, 'error') : ''}
       ${options.manual !== false || current ? `<form data-form="answer">
         <div class="field"><label for="reply">${e(l(s.answer?.source ? 'review' : 'typeReply'))}</label>
-        <input id="reply" name="reply" type="text" autocomplete="off" ${s.keypad || ['amount', 'hours'].includes(s.flow?.field) ? ' inputmode="decimal"' : ''} value="${e(current?.text ?? '')}"></div>
-        ${row(act('use-answer', 'useText', { submit: true, cls: 'small' }), s.failures >= 2 ? act('keypad', 'keypad', { cls: 'small' }) + act('pause', 'resumeLater', { cls: 'quiet small' }) : '')}
+        <input id="reply" name="reply" type="text" autocomplete="off" ${s.voiceState ? 'disabled' : ''} ${s.keypad || ['amount', 'hours'].includes(s.flow?.field) ? ' inputmode="decimal"' : ''} value="${e(current?.text ?? '')}"></div>
+        ${row(act('use-answer', 'useText', { submit: true, cls: 'small', disabled: Boolean(s.voiceState) }), s.failures >= 2 ? act('keypad', 'keypad', { cls: 'small' }) + act('pause', 'resumeLater', { cls: 'quiet small' }) : '')}
       </form>` : ''}
     </div>`;
   }
