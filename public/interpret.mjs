@@ -163,7 +163,8 @@ export function declinesConcern(value) {
     noConcernReplies.some(pattern => pattern.test(reply));
 }
 export const yes = value => /^(?:yes|yes,? (?:that.s )?correct|yeah|correct|ok(?:ay)?|agreed?|हाँ|हां|जी हाँ|सही|हाँ सही है|ஆமாம்|ஆம்|சரி|হ্যাঁ|ହଁ|అవును|ಹೌದು|हो|അതെ)[.!।]?$/iu.test(normalize(value));
-export const weekdays = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+import { weekdays } from './translation.mjs';
+export { weekdays };
 const weekdayPatterns = [/sunday|रविवार|ஞாயிறு|রবিবার|ରବିବାର|ఆదివారం|ಭಾನುವಾರ|रविवार|ഞായർ/iu, /monday|सोमवार|सोमबार|திங்கள்|সোমবার|ସୋମବାର|సోమవారం|ಸೋಮವಾರ|सोमवार|തിങ്കൾ/iu,
   /tuesday|मंगलवार|செவ்வாய்|মঙ্গলবার|ମଙ୍ଗଳବାର|మంగళవారం|ಮಂಗಳವಾರ|मंगळवार|ചൊവ്വ/iu, /wednesday|बुधवार|புதன்|বুধবার|ବୁଧବାର|బుధవారం|ಬುಧವಾರ|बुधवार|ബുധൻ/iu,
   /thursday|गुरुवार|வியாழன்|বৃহস্পতিবার|ଗୁରୁବାର|గురువారం|ಗುರುವಾರ|गुरुवार|വ്യാഴം/iu, /friday|शुक्रवार|வெள்ளி|শুক্রবার|ଶୁକ୍ରବାର|శుక్రవారం|ಶುಕ್ರವಾರ|शुक्रवार|വെള്ളി/iu,
@@ -213,7 +214,7 @@ function yearNumber(words) {
   return century >= 10 && century <= 99 && rest >= 10 && rest < 100 ? century * 100 + rest : null;
 }
 
-const dateWords = text => text.trim().split(/[\s,.-]+/u).filter(word => word && !['the', 'of', 'in'].includes(word));
+const dateWords = text => text.trim().split(/[\s\p{P}]+/u).filter(word => word && !['the', 'of', 'in'].includes(word));
 
 function namedDate(text, monthMatch) {
   const month = monthNames.get(monthMatch[0]);
@@ -225,7 +226,8 @@ function namedDate(text, monthMatch) {
     if (date) candidates.add(date);
   };
   // Day–Month–Year, including sentences such as “I got paid on the first of November 2026”.
-  for (const length of [1, 2]) add(yearNumber(after), dayNumber(before.slice(-length)));
+  const leadingDay = dayNumber(before.slice(-2)) ?? dayNumber(before.slice(-1));
+  add(yearNumber(after), leadingDay);
   // Month–Day–Year, including “November one 2026” and “November first twenty twenty-six”.
   for (const length of [1, 2]) add(yearNumber(after.slice(length)), dayNumber(after.slice(0, length)));
   return candidates.size === 1 ? [...candidates][0] : '';

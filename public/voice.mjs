@@ -117,8 +117,7 @@ export async function beginRecording(onComplete, onLevel = () => {}) {
     let cancelled = false;
     let timer;
     let silenceMonitor;
-    let speechSamples = 0;
-    let lastSpeech = 0;
+    let heardSound = false;
     let silent = false;
 
     function releaseMicrophone() {
@@ -165,20 +164,14 @@ export async function beginRecording(onComplete, onLevel = () => {}) {
     silenceMonitor = setInterval(() => {
       analyser.getFloatTimeDomainData(samples);
       const energy = samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length;
-      const now = performance.now();
-      const elapsed = now - started;
-      if (energy >= .000144) {
-        speechSamples += 1;
-        lastSpeech = now;
-      } else if (speechSamples >= 2 && now - lastSpeech >= 2_200) {
-        stop();
-        return;
-      } else if (!speechSamples && elapsed >= 8_000 && context.state === 'running') {
+      const elapsed = performance.now() - started;
+      heardSound ||= energy >= .000144;
+      if (!heardSound && elapsed >= 8_000 && context.state === 'running') {
         silent = true;
         stop();
         return;
       }
-      onLevel(Math.min(1, Math.sqrt(energy) * 8), Math.floor(elapsed / 1000), !speechSamples && elapsed >= 3_000);
+      onLevel(Math.min(1, Math.sqrt(energy) * 8), Math.floor(elapsed / 1000), !heardSound && elapsed >= 3_000);
     }, 100);
     // Leave room below the server's WAV upload limit.
     timer = setTimeout(stop, recordingLimit * 1000);

@@ -1,8 +1,14 @@
 import { LANGUAGES, ROLES, ROOM, applyJob, readJob, viewJob } from './domain.mjs';
+import { agreementRevision, translationFields, translationItems } from '../public/translation.mjs';
 
 const WISPR = 'https://platform-api.wisprflow.ai/api/v1/dash/api';
 const SARVAM = 'https://api.sarvam.ai/speech-to-text';
 const SARVAM_TRANSLATE = 'https://api.sarvam.ai/translate';
+const TRANSLATION_MODEL = 'sarvam-translate:v1';
+const paydayContext = {
+  hi: 'वेतन मिलने का दिन', ta: 'ஊதிய நாள்', bn: 'বেতন পাওয়ার দিন', or: 'ଦରମା ମିଳିବା ଦିନ',
+  te: 'జీతం అందే రోజు', kn: 'ವೇತನ ಸಿಗುವ ದಿನ', mr: 'पगार मिळण्याचा दिवस', ml: 'ശമ്പളം ലഭിക്കുന്ന ദിവസം', en: 'Payday'
+};
 const MAX_BODY = 3_000_000;
 const SARVAM_MAX_WAV_BYTES = 44 + 30 * 16_000 * 2;
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -120,45 +126,90 @@ function allowed(key) {
   return true;
 }
 
-async function translateAgreement(request, store, env, agreement, { agreementRevision, language }) {
-  if (!agreement?.requested) return json({ error: 'forbidden' }, 403);
-  const revision = agreement.revision ?? agreement.at;
-  if (agreementRevision !== revision) return json({ error: 'conflict' }, 409);
-  if (!LANGUAGES.includes(language)) return json({ error: 'invalid' }, 422);
-  const source = agreement.language;
-  const terms = agreement.terms;
-  const fields = source === language ? [] : ['workplace', 'overtime', 'deductions'].filter(field =>
-    terms[field] && !['none', 'unknown', 'notExplained'].includes(terms[field]) &&
-    !(language === 'en' && terms.english?.[field]));
-  if (!fields.length) return json({ revision, language, terms: {} });
-  const key = sarvamKey(env);
-  if (!key) return json({ error: 'keyNotSet' }, 503);
-  if (!allowed('translate:' + (request.headers.get('CF-Connecting-IP') ?? 'local'))) return json({ error: 'rate' }, 429);
-  const signal = AbortSignal.timeout(10_000);
+const pendingTranslations = new Map();
+async function cachedTranslation(store, source, target, original, context, fetchTranslation) {
+  const identity = [ROOM, TRANSLATION_MODEL, source, target, original];
+  if (context) identity.push(context);
+  const input = new TextEncoder().encode(JSON.stringify(identity));
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', input));
+  const cacheKey = Array.from(digest, value => value.toString(16).padStart(2, '0')).join('');
+  const saved = await store.readTranslation(cacheKey);
+  if (saved) return saved;
+  const pending = pendingTranslations.get(cacheKey);
+  if (pending) return pending;
+  const translation = (async () => {
+    const text = await fetchTranslation(source, target, context ? `${context}: ${original}` : original);
+    const value = context ? text.replace(/^[^:：\d\n]{1,80}[:：]\s*/u, '').trim() : text;
+    if (!value) throw new Error('translationFailed');
+    await store.cacheTranslation(cacheKey, value);
+    return (await store.readTranslation(cacheKey)) ?? value;
+  })();
+  pendingTranslations.set(cacheKey, translation);
   try {
-    const translated = await Promise.all(fields.map(async field => {
-      const response = await fetch(SARVAM_TRANSLATE, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'api-subscription-key': key },
-        body: JSON.stringify({
-          input: terms[field], source_language_code: sarvamLocale(source), target_language_code: sarvamLocale(language),
-          model: 'sarvam-translate:v1'
-        }),
-        signal
-      });
-      if (!response.ok) {
-        await response.body?.cancel();
-        throw new Error('translation failed');
-      }
-      const { translated_text: text } = await response.json();
-      if (typeof text !== 'string' || !text.trim() || text.length > 2_000) throw new Error('invalid translation');
-      return [field, text.trim()];
-    }));
-    const current = readJob(await store.read()).agreement;
-    if (!current?.requested || (current.revision ?? current.at) !== revision) return json({ error: 'conflict' }, 409);
-    return json({ revision, language, terms: Object.fromEntries(translated) });
-  } catch {
-    return json({ error: 'translationFailed' }, 502);
+    return await translation;
+  } finally {
+    pendingTranslations.delete(cacheKey);
   }
+}
+
+async function translateView(request, store, env, data, role, body) {
+  const { language, sourceVersion } = body;
+  const records = translationItems(data, role);
+  if (!records.length) return json({ error: 'forbidden' }, 403);
+  const revision = agreementRevision(data.agreement);
+  if (role === 'employer' && body.agreementRevision !== revision) return json({ error: 'conflict' }, 409);
+  if ((role === 'caseworker' || sourceVersion !== undefined) && sourceVersion !== data.version) return json({ error: 'conflict' }, 409);
+  if (!LANGUAGES.includes(language)) return json({ error: 'invalid' }, 422);
+
+  const key = sarvamKey(env);
+  const bucket = 'translate:' + (request.headers.get('CF-Connecting-IP') ?? 'local');
+  let permitted;
+  const fetchTranslation = async (source, target, original) => {
+    if (!key) throw new Error('keyNotSet');
+    permitted ??= allowed(bucket);
+    if (!permitted) throw new Error('rate');
+    const response = await fetch(SARVAM_TRANSLATE, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'api-subscription-key': key },
+      body: JSON.stringify({
+        input: original, source_language_code: sarvamLocale(source), target_language_code: sarvamLocale(target),
+        model: TRANSLATION_MODEL
+      }),
+      signal: AbortSignal.timeout(10_000)
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error('translationFailed');
+    }
+    const { translated_text: value } = await response.json();
+    if (typeof value !== 'string' || !value.trim() || value.length > 2_000) throw new Error('translationFailed');
+    return value.trim();
+  };
+
+  let failure;
+  async function translateFieldsFor(record) {
+    const entries = await Promise.all(translationFields(record, language).map(async ([field, original]) => {
+      try {
+        const context = field === 'payday' ? paydayContext[record.language] : '';
+        return [field, await cachedTranslation(store, record.language, language, original, context, fetchTranslation)];
+      } catch (error) {
+        failure ??= ['keyNotSet', 'rate'].includes(error.message) ? error.message : 'translationFailed';
+        return null;
+      }
+    }));
+    return Object.fromEntries(entries.filter(Boolean));
+  }
+
+  const items = Object.fromEntries(await Promise.all(records.map(async record => {
+    const [fields, counteroffer] = await Promise.all([
+      translateFieldsFor(record), translateFieldsFor(record.employer?.accepted === false ? record.employer : null)
+    ]);
+    return [record.id, { fields, counteroffer }];
+  })));
+  if (viewJob(readJob(await store.read()), role).version !== data.version) return json({ error: 'conflict' }, 409);
+  const hasTranslations = Object.values(items).some(item => Object.keys(item.fields).length || Object.keys(item.counteroffer).length);
+  if (failure && !hasTranslations) return json({ error: failure }, { keyNotSet: 503, rate: 429, translationFailed: 502 }[failure]);
+  return json({ version: data.version, language, items, ...(failure ? { error: failure } : {}),
+    ...(role === 'employer' ? { revision, terms: items.agreement.fields } : {}) });
 }
 
 export async function api(request, store, env = {}) {
@@ -185,10 +236,13 @@ export async function api(request, store, env = {}) {
     if (extra !== undefined || room !== ROOM || !ROLES.includes(role)) return json({ error: 'notFound' }, 404);
     if (request.method === 'GET') return json(viewJob(readJob(await store.read()), role));
     if (request.method !== 'POST') return json({ error: 'forbidden' }, 405);
-    if (role === 'caseworker') return json({ error: 'forbidden' }, 403);
     const body = await input(request);
     const job = readJob(await store.read());
-    if (role === 'employer' && body.action === 'translateAgreement') return translateAgreement(request, store, env, job.agreement, body);
+    if ((role === 'employer' && body.action === 'translateAgreement') ||
+        (role === 'caseworker' && body.action === 'translateCaseFile')) {
+      return translateView(request, store, env, viewJob(job, role), role, body);
+    }
+    if (role === 'caseworker') return json({ error: 'forbidden' }, 403);
     const result = applyJob(job, role, body);
     if (result.code) return json({ error: result.code }, result.status);
     if (!await store.write(result.version, JSON.stringify(result.next))) return json({ error: 'conflict' }, 409);
@@ -203,6 +257,8 @@ export async function api(request, store, env = {}) {
 export function d1Store(db) {
   return {
     read: () => db.prepare('SELECT version, document FROM demo_job WHERE id = ?').bind(ROOM).first(),
+    readTranslation: async key => (await db.prepare('SELECT translation FROM term_translation WHERE cache_key = ?').bind(key).first())?.translation,
+    cacheTranslation: (key, value) => db.prepare('INSERT OR IGNORE INTO term_translation (cache_key, translation) VALUES (?, ?)').bind(key, value).run(),
     async write(version, document) {
       const result = version === 0
         ? await db.prepare('INSERT OR IGNORE INTO demo_job (id, version, document) VALUES (?, 1, ?)').bind(ROOM, document).run()

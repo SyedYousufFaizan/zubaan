@@ -1,8 +1,8 @@
 import { languages, t, voiceProviderNames } from './i18n.mjs';
 import { amount, hours, ambiguousDate, dateFrom, weekday, unknown, none, yes, intent, normalize, weekdays, declinesConcern } from './interpret.mjs';
 import { beginRecording, play, speak, stopAudio } from './voice.mjs';
-import { fields, currency, localDate, localTerm, termSpeech, agreementRevision, needsAgreementTranslation,
-  currentAgreementTranslation } from './view.mjs';
+import { fields, currency, localDate, localTerm, termSpeech } from './view.mjs';
+import { agreementRevision, currentRoleTranslation, translationFields, translationItems } from './translation.mjs';
 import { ROOM, roles, incidents, menu, screenFactory } from './screens.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -31,7 +31,7 @@ function routeRole() {
 }
 function locale(role) {
   const valid = value => value in languages ? value : null;
-  return valid(load('lang-' + (role ?? 'setup'))) ?? valid(load('lang-setup')) ?? 'en';
+  return valid(load('lang-' + (role ?? 'setup'))) ?? (role === 'caseworker' ? 'en' : valid(load('lang-setup')) ?? 'en');
 }
 
 const usesRoleLanguagePicker = role => role === 'worker' || role === 'employer';
@@ -43,7 +43,7 @@ const s = {
   allowed: false,
   voiceInitialized: false, voiceState: '', voiceToken: 0, error: '', detail: '',
   failures: 0, keypad: false, success: '', voiceProvider: null, voiceError: '', data: null, loadError: false,
-  answer: null, suggestedRole: null, agreementTranslation: null, draft: firstRole === 'worker' ? load('draft-worker') : null,
+  answer: null, suggestedRole: null, roleTranslation: null, draft: firstRole === 'worker' ? load('draft-worker') : null,
   historyIndex: 0, invitePlaying: false, pickerCode: null, manualLanguages: false
 };
 const ui = screenFactory(s);
@@ -169,31 +169,36 @@ function readTermRecord(terms, code, source, employer = false, translated) {
   void read(termSpeech(terms, code, source, employer, translated), code, .87);
 }
 
-function loadAgreementTranslation({ retry = false } = {}) {
-  const record = s.data?.agreement;
+function loadRoleTranslation({ retry = false } = {}) {
+  const { data, role } = s;
   const language = s.lang;
-  if (!needsAgreementTranslation(record, language)) return;
-  const existing = currentAgreementTranslation(record, language, s.agreementTranslation);
+  if (!translationItems(data, role).some(record => translationFields(record, language).length ||
+    (record.employer?.accepted === false && translationFields(record.employer, language).length))) return;
+  const existing = currentRoleTranslation(data, role, language, s.roleTranslation);
   if (existing && !retry) return existing.promise;
-  const translation = { revision: agreementRevision(record), language, status: 'loading' };
-  s.agreementTranslation = translation;
+  const translation = { role, version: data.version, language, status: 'loading' };
+  s.roleTranslation = translation;
   translation.promise = (async () => {
     try {
-      const response = await fetch('/api' + ROOM + '/employer', {
+      const response = await fetch('/api' + ROOM + '/' + role, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'translateAgreement', agreementRevision: translation.revision, language })
+        body: JSON.stringify({
+          action: role === 'employer' ? 'translateAgreement' : 'translateCaseFile',
+          agreementRevision: agreementRevision(data.agreement), sourceVersion: data.version, language
+        })
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error);
-      if (!currentAgreementTranslation(record, language, data)) throw new Error('translationFailed');
-      translation.terms = data.terms;
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      if (result.version !== data.version || result.language !== language) throw new Error('translationFailed');
+      translation.items = result.items;
       translation.status = 'ready';
+      if (result.error) throw new Error(result.error);
     } catch (error) {
       translation.status = error.message === 'keyNotSet' ? 'translationKeyNotSet' : 'translationFailed';
     }
-    if (s.agreementTranslation === translation && s.screen === 'employer' && !s.voiceState &&
-      currentAgreementTranslation(s.data?.agreement, s.lang, translation)) render();
-    return translation.terms;
+    if (s.roleTranslation === translation && s.screen === role && !s.voiceState &&
+      currentRoleTranslation(s.data, s.role, s.lang, translation)) render();
+    return translation.items;
   })();
   return translation.promise;
 }
@@ -204,10 +209,10 @@ async function readEmployerAgreement() {
   const language = s.lang;
   const token = ++readSequence;
   stopAudio();
-  const translated = await loadAgreementTranslation();
+  const translated = await loadRoleTranslation();
   if (token !== readSequence || s.screen !== 'employer' || language !== s.lang ||
     agreementRevision(record) !== agreementRevision(s.data?.agreement)) return;
-  readTermRecord(record.terms, language, record.language, true, translated);
+  readTermRecord(record.terms, language, record.language, true, translated?.agreement?.fields);
 }
 
 function setLanguage(code) {
@@ -249,7 +254,7 @@ function chooseRoleLanguage(code) {
   setLanguage(code);
   s.voiceInitialized = true;
   if (s.role === 'employer') {
-    void loadAgreementTranslation();
+    void loadRoleTranslation();
     go('employer');
     void readEmployerAgreement();
   } else if (s.data?.version === 0 && !s.draft) startFlow('job');
@@ -274,7 +279,7 @@ function openRole(role, { keepLocale = true, speakWelcome = false, push = true, 
   setLanguage(keepLocale ? chosen : locale(role));
   if (!sameRole) {
     s.data = null;
-    s.agreementTranslation = null;
+    s.roleTranslation = null;
     fetchSequence += 1;
     savedRevision = -1;
   }
@@ -303,7 +308,7 @@ async function refresh({ rerender = true } = {}) {
     const oldAgreement = agreementRevision(s.data?.agreement);
     s.data = data;
     s.loadError = false;
-    if (s.screen === 'employer') void loadAgreementTranslation();
+    if (s.screen === role) void loadRoleTranslation();
     if (initial && s.screen === 'help') savedRevision = data.version;
     if (rerender && changed && [role, 'history', 'help'].includes(s.screen) && !s.answer && !s.voiceState && !$('#invite-dialog')?.open) render();
     if (s.screen === 'employer' && data.agreement && agreementRevision(data.agreement) !== oldAgreement &&
@@ -338,6 +343,7 @@ async function save(body, successScreen) {
     if (s.screen === started) {
       if (['agreement', 'payment', 'report'].includes(body.action)) clearDraft();
       if (successScreen === 'workerCheckIn') s.flow = null;
+      if (successScreen === 'employer') void loadRoleTranslation();
       s.confirmRevoke = false;
       go(successScreen);
       s.success = body.action === 'share' ? 'shared' : 'saved';
@@ -828,9 +834,11 @@ function editHistory(id) {
   correctFlow();
 }
 
-function doOpen(name) {
+function doOpen(name, reportId) {
   if (name === 'history') {
-    s.historyIndex = 0;
+    const index = reportId ? entries().findIndex(item => item.kind && item.id === reportId) : 0;
+    if (index < 0) return;
+    s.historyIndex = index;
     go('history');
     readHistory();
   } else if (name === 'help') {
@@ -978,11 +986,12 @@ document.addEventListener('click', event => {
       else if (value === 'agreement') void readEmployerAgreement();
       else readPrompt();
       break;
-    case 'retry-translation': void loadAgreementTranslation({ retry: true }); render(); break;
+    case 'retry-translation': void loadRoleTranslation({ retry: true }); render(); break;
     case 'mic': void mic(); break;
     case 'pause': pauseFlow(); break;
     case 'keypad': s.keypad = true; render(); $('#reply')?.focus(); break;
     case 'open': doOpen(value); break;
+    case 'open-report': doOpen('history', value); break;
     case 'continue-draft': s.flow = structuredClone(s.draft); go('flow'); if (s.voiceInitialized) readPrompt(); break;
     case 'manual-entry': nextField(); break;
     case 'value':
@@ -1055,7 +1064,7 @@ document.addEventListener('change', event => {
     if (s.screen === 'language') return choose(control.value);
     stopMedia();
     setLanguage(control.value);
-    if (s.screen === 'employer') void loadAgreementTranslation();
+    if (s.screen === s.role) void loadRoleTranslation();
     render();
   }
   if (control.name === 'retain' && s.flow) s.flow.retain = control.checked;

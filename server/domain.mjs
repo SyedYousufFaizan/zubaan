@@ -1,3 +1,5 @@
+import { freeTextTerms } from '../public/translation.mjs';
+
 export const ROOM = 'ux12v31';
 export const ROLES = ['worker', 'employer', 'caseworker'];
 export const LANGUAGES = ['hi', 'ta', 'bn', 'or', 'te', 'kn', 'mr', 'ml', 'en'];
@@ -22,7 +24,7 @@ const terms = body => ({
   payday: clean(body.payday),
   overtime: clean(body.overtime),
   deductions: clean(body.deductions),
-  english: Object.fromEntries(['workplace', 'overtime', 'deductions'].map(key => [key, clean(body.english?.[key])]))
+  english: Object.fromEntries(freeTextTerms.map(key => [key, clean(body.english?.[key])]))
 });
 
 export function readJob(row) {

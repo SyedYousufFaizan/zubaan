@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { createSecureServer } from 'node:http2';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,13 +13,20 @@ const root = new URL('../', import.meta.url);
 const database = process.env.ZUBAAN_DB || fileURLToPath(new URL('.zubaan/demo.sqlite', root));
 if (database !== ':memory:') mkdirSync(dirname(database), { recursive: true });
 const db = new DatabaseSync(database);
-db.exec(readFileSync(new URL('drizzle/0000_demo.sql', root), 'utf8'));
+const migrations = new URL('drizzle/', root);
+for (const migration of readdirSync(migrations).filter(name => /^\d+_.+\.sql$/.test(name)).sort()) {
+  db.exec(readFileSync(new URL(migration, migrations), 'utf8'));
+}
 const read = db.prepare('SELECT version, document FROM demo_job WHERE id = ?');
 const insert = db.prepare('INSERT OR IGNORE INTO demo_job (id, version, document) VALUES (?, 1, ?)');
 const update = db.prepare('UPDATE demo_job SET version = version + 1, document = ? WHERE id = ? AND version = ?');
+const readTranslation = db.prepare('SELECT translation FROM term_translation WHERE cache_key = ?');
+const cacheTranslation = db.prepare('INSERT OR IGNORE INTO term_translation (cache_key, translation) VALUES (?, ?)');
 const store = {
   read: () => read.get(ROOM),
-  write: (version, document) => (version ? update.run(document, ROOM, version) : insert.run(ROOM, document)).changes === 1
+  write: (version, document) => (version ? update.run(document, ROOM, version) : insert.run(ROOM, document)).changes === 1,
+  readTranslation: key => readTranslation.get(key)?.translation,
+  cacheTranslation: (key, translation) => cacheTranslation.run(key, translation)
 };
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
