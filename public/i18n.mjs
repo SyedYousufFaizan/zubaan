@@ -226,6 +226,18 @@ retainHelp|A recording has its own sharing choice.|रिकॉर्डिं�
 `.trim().split('\n');
 
 const dictionaries = { en: {}, hi: {}, ta: {}, ...extra };
+const captureErrors = {
+  en: 'The browser could not prepare the recording. Try recording again or type your answer.',
+  hi: 'ब्राउज़र रिकॉर्डिंग तैयार नहीं कर सका। फिर से रिकॉर्ड करें या अपना जवाब लिखें।',
+  ta: 'உலாவியால் பதிவைத் தயாரிக்க முடியவில்லை. மீண்டும் பதிவு செய்யுங்கள் அல்லது பதிலைத் தட்டச்சு செய்யுங்கள்.',
+  bn: 'ব্রাউজার রেকর্ডিং প্রস্তুত করতে পারেনি। আবার রেকর্ড করুন বা উত্তর লিখুন।',
+  or: 'ବ୍ରାଉଜର୍ ରେକର୍ଡିଂ ପ୍ରସ୍ତୁତ କରିପାରିଲା ନାହିଁ। ପୁଣି ରେକର୍ଡ କରନ୍ତୁ କିମ୍ବା ଉତ୍ତର ଲେଖନ୍ତୁ।',
+  te: 'బ్రౌజర్ రికార్డింగ్‌ను సిద్ధం చేయలేకపోయింది. మళ్లీ రికార్డ్ చేయండి లేదా జవాబు టైప్ చేయండి.',
+  kn: 'ಬ್ರೌಸರ್ ಧ್ವನಿ ದಾಖಲೆಯನ್ನು ಸಿದ್ಧಪಡಿಸಲಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಧ್ವನಿ ದಾಖಲಿಸಿ ಅಥವಾ ಉತ್ತರವನ್ನು ಟೈಪ್ ಮಾಡಿ.',
+  mr: 'ब्राउझरला ध्वनिमुद्रण तयार करता आले नाही. पुन्हा ध्वनिमुद्रण करा किंवा उत्तर लिहा.',
+  ml: 'ബ്രൗസറിന് റെക്കോർഡിങ് തയ്യാറാക്കാനായില്ല. വീണ്ടും റെക്കോർഡ് ചെയ്യുക അല്ലെങ്കിൽ ഉത്തരം ടൈപ്പ് ചെയ്യുക.'
+};
+for (const [code, message] of Object.entries(captureErrors)) dictionaries[code].captureFailed = message;
 for (const row of rows) {
   const [key, en, hi, ta] = row.split('|');
   Object.assign(dictionaries.en, { [key]: en });

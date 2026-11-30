@@ -43,7 +43,7 @@ const s = {
   allowed: false,
   voiceInitialized: false, voiceState: '', voiceToken: 0, error: '', detail: '',
   failures: 0, keypad: false, success: '', voiceProvider: null, voiceError: '', data: null, loadError: false,
-  answer: null, suggestedRole: null, agreementTranslation: null, draft: firstRole === 'worker' ? load('draft-worker') : null,
+  answer: null, recordingPreview: null, suggestedRole: null, agreementTranslation: null, draft: firstRole === 'worker' ? load('draft-worker') : null,
   historyIndex: 0, invitePlaying: false, pickerCode: null, manualLanguages: false
 };
 const ui = screenFactory(s);
@@ -100,6 +100,7 @@ function stopMedia() {
   transcriptionRequest?.abort();
   transcriptionRequest = undefined;
   s.voiceState = '';
+  s.recordingPreview = null;
   s.invitePlaying = false;
   stopAudio();
 }
@@ -709,6 +710,7 @@ async function mic() {
   s.answer = null;
   s.error = '';
   s.detail = '';
+  s.recordingPreview = null;
   s.voiceState = 'openingMic';
   s.voiceInitialized = true;
   render();
@@ -721,7 +723,7 @@ async function mic() {
   } catch (error) {
     if (token !== s.voiceToken) return;
     s.voiceState = '';
-    s.detail = l(error.message === 'voiceFailed' ? 'voiceFailed' : 'micDenied');
+    s.detail = l(error.message === 'captureFailed' ? 'captureFailed' : 'micDenied');
     render();
     void read(s.detail);
   }
@@ -763,7 +765,10 @@ async function transcript(result, token, provider) {
       return;
     }
     if (data.error === 'silence') return unclear('', true);
-    if (!response.ok) return unclear(l(safeError(data.error), { provider: voiceProviderNames[provider] }));
+    if (!response.ok) {
+      s.recordingPreview = result.audio;
+      return unclear(l(safeError(data.error), { provider: voiceProviderNames[provider] }));
+    }
     if (typeof data.text !== 'string' || !data.text.trim()) return unclear('', true);
     s.answer = { text: data.text, source: provider, audio: result.audio };
     render();
@@ -771,6 +776,7 @@ async function transcript(result, token, provider) {
   } catch {
     if (token !== s.voiceToken) return;
     s.voiceState = '';
+    s.recordingPreview = result.audio;
     unclear(l('voiceFailed'));
   } finally {
     if (transcriptionRequest === controller) transcriptionRequest = undefined;

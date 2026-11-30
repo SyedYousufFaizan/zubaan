@@ -137,7 +137,7 @@ export async function beginRecording(onComplete) {
           : { silence: true };
         if (!cancelled) onComplete(result);
       } catch {
-        if (!cancelled) onComplete({ error: 'voiceFailed' });
+        if (!cancelled) onComplete({ error: 'captureFailed' });
       } finally {
         await context.close().catch(() => {});
       }
@@ -145,7 +145,8 @@ export async function beginRecording(onComplete) {
     recorder.onerror = () => {
       const shouldReport = !cancelled;
       stop(true);
-      if (shouldReport) onComplete({ error: 'voiceFailed' });
+      void context.close().catch(() => {});
+      if (shouldReport) onComplete({ error: 'captureFailed' });
     };
     recorder.start();
     // Leave room below the server's WAV upload limit.
@@ -154,6 +155,6 @@ export async function beginRecording(onComplete) {
   } catch {
     await context?.close().catch(() => {});
     stream.getTracks().forEach(track => track.stop());
-    throw new Error('voiceFailed');
+    throw new Error('captureFailed');
   }
 }
