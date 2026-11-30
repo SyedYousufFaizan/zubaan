@@ -129,11 +129,11 @@ amountQ|How many rupees were you promised?|कितने रुपये त�
 paidQ|How many rupees did you receive?|कितने रुपये मिले?|எத்தனை ரூபாய் பெற்றீர்கள்?
 hoursQ|How many hours is the shift?|शिफ्ट कितने घंटे की है?|வேலை நேரம் எத்தனை மணி நேரம்?
 workplaceQ|What is the name of the workplace?|काम की जगह का नाम क्या है?|பணியிடத்தின் பெயர் என்ன?
-startQ|When did the job start?|काम कब शुरू हुआ?|வேலை எப்போது தொடங்கியது?
+startQ|When did the job start? Say or type the day, month, and year.|काम कब शुरू हुआ? दिन, महीना और साल बोलें या लिखें।|வேலை எப்போது தொடங்கியது? நாள், மாதம், ஆண்டைச் சொல்லுங்கள் அல்லது தட்டச்சு செய்யுங்கள்.
 paydayQ|When is payday?|वेतन कब मिलेगा?|ஊதியம் எப்போது கிடைக்கும்?
 overtimeQ|What did you agree about overtime?|अतिरिक्त काम के बारे में क्या तय हुआ?|கூடுதல் வேலை நேரம் பற்றி என்ன ஒப்புக்கொண்டீர்கள்?
 deductionsQ|What deductions were agreed?|क्या कटौती तय हुई थी?|என்ன பிடித்தங்கள் ஒப்புக்கொள்ளப்பட்டன?
-dateQ|What date was it?|यह किस तारीख को था?|அது என்ன தேதி?
+dateQ|What date was it? Say or type the day, month, and year.|यह किस तारीख को था? दिन, महीना और साल बोलें या लिखें।|அது என்ன தேதி? நாள், மாதம், ஆண்டைச் சொல்லுங்கள் அல்லது தட்டச்சு செய்யுங்கள்.
 shiftQ|Did you work the full shift?|क्या आपने पूरी शिफ्ट काम किया?|முழு வேலை நேரமும் வேலை செய்தீர்களா?
 reasonQ|Did anyone explain the {difference} difference?|क्या किसी ने {difference} कम मिलने की वजह बताई?|{difference} வேறுபாட்டுக்கு யாராவது காரணம் சொன்னார்களா?
 unknown|I don’t know|पता नहीं|தெரியவில்லை
@@ -156,9 +156,10 @@ useText|Use this answer|यह जवाब इस्तेमाल करे�
 typeReply|Type your answer|अपना जवाब लिखें|உங்கள் பதிலைத் தட்டச்சு செய்யுங்கள்
 keypad|Use keypad|कीपैड इस्तेमाल करें|விசைப்பலகையைப் பயன்படுத்துங்கள்
 resumeLater|Resume later|बाद में जारी रखें|பிறகு தொடருங்கள்
-mic|Speak now|अब बोलें|இப்போது பேசுங்கள்
-stopRecording|Finish speaking|बोलना पूरा करें|பேசி முடிக்கவும்
-listening|Listening…|सुन रहे हैं…|கேட்கிறது…
+mic|Start recording|रिकॉर्डिंग शुरू करें|பதிவைத் தொடங்குங்கள்
+stopRecording|Stop recording|रिकॉर्डिंग रोकें|பதிவை நிறுத்துங்கள்
+openingMic|Opening microphone…|माइक्रोफ़ोन चालू हो रहा है…|ஒலிவாங்கி திறக்கப்படுகிறது…
+listening|Recording. Speak now.|रिकॉर्डिंग चालू है। अब बोलें।|பதிவு நடக்கிறது. இப்போது பேசுங்கள்.
 working|Transcribing…|लिखा जा रहा है…|எழுத்தாக்குகிறது…
 micDenied|Microphone is unavailable. You can choose or type an answer.|माइक्रोफ़ोन उपलब्ध नहीं है। जवाब चुनें या लिखें।|ஒலிவாங்கி கிடைக்கவில்லை. பதிலைத் தேர்வு செய்யலாம் அல்லது தட்டச்சு செய்யலாம்.
 silence|I didn’t hear a reply. Let’s try again.|कोई जवाब सुनाई नहीं दिया। फिर से बोलें।|பதில் கேட்கவில்லை. மீண்டும் முயற்சி செய்யுங்கள்.
@@ -227,12 +228,27 @@ dayHeard|I heard {day}.|मैंने {day} सुना।|{day} என்ற
 retainHelp|A recording has its own sharing choice.|रिकॉर्डिंग साझा करने का विकल्प अलग है।|ஒலிப்பதிவைப் பகிர்வதற்குத் தனி தேர்வு உள்ளது.
 `.trim().split('\n');
 
+const microphoneLabels = {
+  en: ['Microphone level', 'No sound detected yet. Check your microphone or speak closer.'],
+  hi: ['माइक्रोफ़ोन का स्तर', 'अभी कोई आवाज़ नहीं मिली। माइक्रोफ़ोन जाँचें या पास से बोलें।'],
+  ta: ['மைக்ரோஃபோன் ஒலி அளவு', 'இன்னும் ஒலி கேட்கவில்லை. மைக்ரோஃபோனைச் சரிபார்க்கவும் அல்லது அருகில் பேசவும்.'],
+  bn: ['মাইক্রোফোনের শব্দের মাত্রা', 'এখনো কোনো শব্দ ধরা পড়েনি। মাইক্রোফোন পরীক্ষা করুন বা কাছে এসে বলুন।'],
+  or: ['ମାଇକ୍ରୋଫୋନ୍ ଧ୍ୱନି ସ୍ତର', 'ଏପର୍ଯ୍ୟନ୍ତ କୌଣସି ଶବ୍ଦ ମିଳିନାହିଁ। ମାଇକ୍ରୋଫୋନ୍ ଯାଞ୍ଚ କରନ୍ତୁ କିମ୍ବା ପାଖକୁ ଆସି କୁହନ୍ତୁ।'],
+  te: ['మైక్రోఫోన్ శబ్ద స్థాయి', 'ఇంకా శబ్దం వినిపించలేదు. మైక్రోఫోన్‌ను తనిఖీ చేయండి లేదా దగ్గరగా మాట్లాడండి.'],
+  kn: ['ಮೈಕ್ರೊಫೋನ್ ಧ್ವನಿ ಮಟ್ಟ', 'ಇನ್ನೂ ಯಾವುದೇ ಧ್ವನಿ ಕೇಳಿಸಿಲ್ಲ. ಮೈಕ್ರೊಫೋನ್ ಪರಿಶೀಲಿಸಿ ಅಥವಾ ಹತ್ತಿರದಿಂದ ಮಾತನಾಡಿ.'],
+  mr: ['मायक्रोफोनचा आवाज स्तर', 'अजून आवाज ऐकू आला नाही. मायक्रोफोन तपासा किंवा जवळून बोला.'],
+  ml: ['മൈക്രോഫോൺ ശബ്ദനില', 'ഇതുവരെ ശബ്ദം കേട്ടില്ല. മൈക്രോഫോൺ പരിശോധിക്കുക അല്ലെങ്കിൽ അടുത്തുനിന്ന് സംസാരിക്കുക.']
+};
+
 const dictionaries = { en: {}, hi: {}, ta: {}, ...extra };
 for (const row of rows) {
   const [key, en, hi, ta] = row.split('|');
   Object.assign(dictionaries.en, { [key]: en });
   Object.assign(dictionaries.hi, { [key]: hi });
   Object.assign(dictionaries.ta, { [key]: ta });
+}
+for (const [code, [micLevel, micQuiet]] of Object.entries(microphoneLabels)) {
+  Object.assign(dictionaries[code], { micLevel, micQuiet });
 }
 
 export function t(key, code = 'en', values = {}) {

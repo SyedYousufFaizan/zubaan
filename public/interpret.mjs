@@ -118,6 +118,8 @@ function amountsBefore(text, unit) {
   });
 }
 
+const alternativesSeparator = /\s+(?:or|या|அல்லது|অথবা|କିମ୍ବା|లేదా|ಅಥವಾ|किंवा|അല്ലെങ്കിൽ)\s+/u;
+
 export function amount(value, standalone = false) {
   const text = latinDigits(value);
   const numbers = [
@@ -167,19 +169,97 @@ const weekdayPatterns = [/sunday|रविवार|ஞாயிறு|রবি
   /tuesday|मंगलवार|செவ்வாய்|মঙ্গলবার|ମଙ୍ଗଳବାର|మంగళవారం|ಮಂಗಳವಾರ|मंगळवार|ചൊവ്വ/iu, /wednesday|बुधवार|புதன்|বুধবার|ବୁଧବାର|బుధవారం|ಬುಧವಾರ|बुधवार|ബുധൻ/iu,
   /thursday|गुरुवार|வியாழன்|বৃহস্পতিবার|ଗୁରୁବାର|గురువారం|ಗುರುವಾರ|गुरुवार|വ്യാഴം/iu, /friday|शुक्रवार|வெள்ளி|শুক্রবার|ଶୁକ୍ରବାର|శుక్రవారం|ಶುಕ್ರವಾರ|शुक्रवार|വെള്ളി/iu,
   /saturday|शनिवार|சனி|শনিবার|ଶନିବାର|శనివారం|ಶನಿವಾರ|शनिवार|ശനി/iu];
+const mentionedWeekdays = text => weekdays.filter((_, index) => weekdayPatterns[index].test(text));
+const calendarDates = /\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}[\/-]\d{1,2}[\/-]\d{4})\b/gu;
+const today = /\btoday\b|आज|இன்று|আজ|ଆଜି|ఈరోజు|ಇಂದು|आज|ഇന്ന്/iu;
+const yesterday = /\byesterday\b|நேற்று|গতকাল|ଗତକାଲି|నిన్న|ನಿನ್ನೆ|काल|ഇന്നലെ/iu;
+
+const monthNames = new Map();
+for (const locale of ['en', 'hi', 'ta', 'bn', 'or', 'te', 'kn', 'mr', 'ml']) {
+  for (const width of ['long', 'short']) {
+    const formatter = new Intl.DateTimeFormat(locale, { month: width, calendar: 'gregory', timeZone: 'UTC' });
+    for (let index = 0; index < 12; index += 1) {
+      const name = normalize(formatter.format(new Date(Date.UTC(2026, index, 1)))).replace(/\.$/u, '');
+      monthNames.set(name, index + 1);
+    }
+  }
+}
+monthNames.set('sept', 9);
+monthNames.set('novemebr', 11);
+const monthWords = new RegExp('(?<!' + wordEdge + ')(?:' + [...monthNames.keys()]
+  .sort((a, b) => b.length - a.length).map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  .join('|') + ')(?!' + wordEdge + ')', 'gu');
+const ordinals = new Map('first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth'.split(' ')
+  .map((word, index) => [word, index + 1]));
+ordinals.set('thirtieth', 30);
+
+function calendarDate(year, month, day) {
+  if (![year, month, day].every(Number.isInteger) || year < 1000 || year > 9999 ||
+    month < 1 || month > 12 || day < 1 || day > 31) return '';
+  const date = [year, month, day].map(part => String(part).padStart(2, '0')).join('-');
+  return new Date(Date.UTC(year, month - 1, day)).toISOString().slice(0, 10) === date ? date : '';
+}
+
+function dayNumber(words) {
+  return composeNumber(words.map(word => word.replace(/^(\d+)(?:st|nd|rd|th)$/u, '$1'))
+    .map(word => String(ordinals.get(word) ?? word)));
+}
+
+function yearNumber(words) {
+  const full = composeNumber(words);
+  if (full >= 1000 && full <= 9999) return full;
+  if (words.length < 2) return null;
+  const century = numberToken(words[0] ?? '');
+  const rest = composeNumber(words.slice(1));
+  return century >= 10 && century <= 99 && rest >= 10 && rest < 100 ? century * 100 + rest : null;
+}
+
+const dateWords = text => text.trim().split(/[\s\p{P}]+/u).filter(word => word && !['the', 'of', 'in'].includes(word));
+
+function namedDate(text, monthMatch) {
+  const month = monthNames.get(monthMatch[0]);
+  const before = dateWords(text.slice(0, monthMatch.index));
+  const after = dateWords(text.slice(monthMatch.index + monthMatch[0].length));
+  const candidates = new Set();
+  const add = (year, day) => {
+    const date = calendarDate(year, month, day);
+    if (date) candidates.add(date);
+  };
+  // Day–Month–Year, including sentences such as “I got paid on the first of November 2026”.
+  const leadingDay = dayNumber(before.slice(-2)) ?? dayNumber(before.slice(-1));
+  add(yearNumber(after), leadingDay);
+  // Month–Day–Year, including “November one 2026” and “November first twenty twenty-six”.
+  for (const length of [1, 2]) add(yearNumber(after.slice(length)), dayNumber(after.slice(0, length)));
+  return candidates.size === 1 ? [...candidates][0] : '';
+}
+
+export function ambiguousDate(value) {
+  const text = latinDigits(value);
+  const dates = new Set(text.match(calendarDates));
+  const months = [...text.matchAll(monthWords)].length;
+  const days = mentionedWeekdays(text).length;
+  const relativeDays = Number(today.test(text)) + Number(yesterday.test(text));
+  return dates.size > 1 || months > 1 || days > 1 || relativeDays > 1 ||
+    (alternativesSeparator.test(text) && dates.size + months + days + relativeDays > 1);
+}
+
 export function weekday(value) {
-  return weekdays[weekdayPatterns.findIndex(pattern => pattern.test(normalize(value)))] ?? '';
+  const days = mentionedWeekdays(normalize(value));
+  return days.length === 1 ? days[0] : '';
 }
 
 export function dateFrom(value, reference = new Date()) {
   const text = latinDigits(value);
-  const date = text.match(/\b\d{4}-\d{2}-\d{2}\b/u)?.[0];
-  if (date && !Number.isNaN(Date.parse(date)) && new Date(date).toISOString().startsWith(date)) return date;
-  const parts = text.match(/\b(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})\b/u);
-  if (parts) return dateFrom(parts[3] + '-' + parts[2].padStart(2, '0') + '-' + parts[1].padStart(2, '0'), reference);
+  if (ambiguousDate(text)) return '';
+  const iso = text.match(/\b(\d{4})-(\d{2})-(\d{2})\b/u);
+  if (iso) return calendarDate(Number(iso[1]), Number(iso[2]), Number(iso[3]));
+  const parts = text.match(/\b(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})\b/u) ??
+    text.match(/^(\d{1,2})\s+(\d{1,2})\s+(\d{4})[.!।]?$/u);
+  if (parts) return calendarDate(Number(parts[3]), Number(parts[2]), Number(parts[1]));
+  const month = [...text.matchAll(monthWords)][0];
+  if (month) return namedDate(text, month);
   const day = weekday(text);
-  const relative = /\btoday\b|आज|இன்று|আজ|ଆଜି|ఈరోజు|ಇಂದು|आज|ഇന്ന്/iu.test(text) ? 0
-    : /\byesterday\b|நேற்று|গতকাল|ଗତକାଲି|నిన్న|ನಿನ್ನೆ|काल|ഇന്നലെ/iu.test(text) ? 1 : null;
+  const relative = today.test(text) ? 0 : yesterday.test(text) ? 1 : null;
   if (!day && relative === null) return '';
   const local = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(reference);
   const part = name => Number(local.find(item => item.type === name).value);

@@ -161,6 +161,23 @@ test('employer still sees the original agreement with translation unavailable or
   assert.doesNotMatch(stale, /Stale translation/);
 });
 
+test('spoken and typed calendar dates normalize without guessing missing parts', () => {
+  for (const text of ['November one 2026', 'novemebr one 2026', 'Nov. 1st, 2026', 'the first of November 2026',
+    'November first two thousand twenty six', 'November first twenty twenty-six', '1 November 2026',
+    '1 नवंबर २०२६', 'नवंबर एक २०२६।', '১ নভেম্বর ২০২৬।', '1 11 2026', '01/11/2026', '2026-11-01']) {
+    assert.equal(dateFrom(text), '2026-11-01', text);
+  }
+  assert.equal(dateFrom('November twenty-first, 2026'), '2026-11-21');
+  assert.equal(dateFrom('twenty-first of November 2026'), '2026-11-21');
+  assert.equal(dateFrom('29 February 2028'), '2028-02-29');
+  assert.equal(dateFrom('twenty-ninth of February 2028'), '2028-02-29');
+  for (const text of ['November one', 'November twenty twenty six', 'February 29 2026', '31 April 2026', '2026-02-30',
+    'thirty-first of April 2026', 'twenty-ninth of February 2026', 'thirty-two December 2026',
+    'November 1 or December 2 2026', 'November 1 2026 or 2026-11-03']) {
+    assert.equal(dateFrom(text), '', text);
+  }
+});
+
 test('the first authorized view caches translations for both roles, retaining original and manual wording', async t => {
   const request = room({ SARVAM_API_KEY: 'sarvam-test-key' });
   const original = { ...terms, payday: 'कल मिलेगा।', overtime: 'अतिरिक्त घंटे के लिए दोगुना वेतन', deductions: 'कटौती नहीं है।',
@@ -330,6 +347,21 @@ test('Sarvam receives only consented WAV audio and its transcript goes to the sa
   const screen = screenFactory({ lang: 'en', role: 'worker', screen: 'worker', voiceProvider: 'sarvam' });
   assert.match(screen.views.consent(), /sends the clip to Sarvam AI/u);
   assert.match(screen.views.worker(), /data-action="mic"/u);
+});
+
+test('Kannada voice controls distinguish starting, recording and transcribing', () => {
+  const state = { lang: 'kn', role: 'worker', screen: 'worker', voiceProvider: 'sarvam' };
+  const { views } = screenFactory(state);
+  assert.match(views.worker(), /ರೆಕಾರ್ಡಿಂಗ್ ಪ್ರಾರಂಭಿಸಿ/u);
+  state.voiceState = 'openingMic';
+  assert.match(views.worker(), /ಮೈಕ್ರೋಫೋನ್ ತೆರೆಯುತ್ತಿದೆ/u);
+  assert.doesNotMatch(views.worker(), /voice-recording/u);
+  state.voiceState = 'listening';
+  assert.match(views.worker(), /ರೆಕಾರ್ಡಿಂಗ್ ನಿಲ್ಲಿಸಿ/u);
+  assert.match(views.worker(), /voice-recording">ರೆಕಾರ್ಡಿಂಗ್ ನಡೆಯುತ್ತಿದೆ. ಈಗ ಮಾತನಾಡಿ./u);
+  state.voiceState = 'working';
+  assert.match(views.worker(), /ಲಿಪ್ಯಂತರವಾಗುತ್ತಿದೆ/u);
+  assert.doesNotMatch(views.worker(), /voice-recording/u);
 });
 
 test('approved caseworker snapshot shows agreed pay, reported pay, and difference', async () => {

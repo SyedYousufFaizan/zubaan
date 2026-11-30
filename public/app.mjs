@@ -1,5 +1,5 @@
 import { languages, t, voiceProviderNames } from './i18n.mjs';
-import { amount, hours, dateFrom, weekday, unknown, none, yes, intent, normalize, weekdays, declinesConcern } from './interpret.mjs';
+import { amount, hours, ambiguousDate, dateFrom, weekday, unknown, none, yes, intent, normalize, weekdays, declinesConcern } from './interpret.mjs';
 import { beginRecording, play, speak, stopAudio } from './voice.mjs';
 import { fields, currency, localDate, localTerm, termSpeech } from './view.mjs';
 import { agreementRevision, currentRoleTranslation, translationFields, translationItems } from './translation.mjs';
@@ -542,6 +542,7 @@ function fieldInput(text) {
     value = dateFrom(text);
     if (!value) return unclear();
   } else if (field === 'payday') {
+    if (ambiguousDate(text)) return unclear();
     value = weekday(text) || dateFrom(text) || value;
   } else if (field === 'shift') {
     value = intent(text, ['partial', 'full']) || (yes(text) ? 'full' : '');
@@ -700,6 +701,7 @@ async function mic() {
     s.voiceState = 'working';
     stopRecording?.();
     render();
+    announce(l('working'));
     return;
   }
   const provider = s.voiceProvider;
@@ -718,12 +720,23 @@ async function mic() {
   s.voiceState = 'openingMic';
   s.voiceInitialized = true;
   render();
+  announce(l('openingMic'));
   try {
-    const stop = await beginRecording(result => { void transcript(result, token, provider); });
+    const stop = await beginRecording(result => { void transcript(result, token, provider); }, (level, seconds, quiet) => {
+      if (token !== s.voiceToken || s.voiceState !== 'listening') return;
+      const meter = $('#mic-level');
+      if (meter) meter.value = level;
+      const elapsed = $('#mic-elapsed');
+      const time = '0:' + String(seconds).padStart(2, '0');
+      if (elapsed && elapsed.textContent !== time) elapsed.textContent = time;
+      const hint = $('#mic-quiet');
+      if (hint) hint.hidden = !quiet;
+    });
     if (token !== s.voiceToken) return stop(true);
     stopRecording = stop;
     s.voiceState = 'listening';
     render();
+    announce(l('listening'));
   } catch (error) {
     if (token !== s.voiceToken) return;
     s.voiceState = '';
@@ -741,6 +754,7 @@ async function transcript(result, token, provider) {
   if (result.error) return unclear(l(result.error));
   s.voiceState = 'working';
   render();
+  announce(l('working'));
   const controller = new AbortController();
   transcriptionRequest = controller;
   try {
@@ -772,6 +786,7 @@ async function transcript(result, token, provider) {
     if (!response.ok) return unclear(l(safeError(data.error), { provider: voiceProviderNames[provider] }));
     if (typeof data.text !== 'string' || !data.text.trim()) return unclear('', true);
     s.answer = { text: data.text, source: provider, audio: result.audio };
+    previewDate(data.text);
     render();
     announce(l('heard', { text: data.text }));
   } catch {
@@ -1009,7 +1024,11 @@ document.addEventListener('submit', event => {
   if (!type) return;
   event.preventDefault();
   const data = new FormData(form);
-  if (type === 'answer') return applyAnswer(data.get('reply') ?? '');
+  if (type === 'answer') {
+    const reply = data.get('reply') ?? '';
+    if (!s.voiceState) applyAnswer(reply);
+    return;
+  }
   if (type === 'date') return fieldInput(data.get('date') ?? '');
   if (type !== 'share') return;
   const callback = data.get('callback');
@@ -1020,9 +1039,21 @@ document.addEventListener('submit', event => {
     sensitive: data.get('sensitive') === 'yes', language: s.lang, sourceVersion: savedRevision }, 'help');
 });
 
+function previewDate(text) {
+  const flow = s.flow;
+  if (s.screen !== 'flow' || flow?.stage !== 'field' || !['start', 'date'].includes(flow.field)) return;
+  const date = dateFrom(text);
+  flow.dateInput = date;
+  const picker = $('#date-field');
+  if (picker) picker.value = date;
+}
+
 document.addEventListener('input', event => {
   const field = event.target;
-  if (field.id === 'reply') s.answer = { ...s.answer, text: field.value };
+  if (field.id === 'reply') {
+    s.answer = { ...s.answer, text: field.value };
+    previewDate(field.value);
+  }
   if (field.id === 'date-field' && s.flow) s.flow.dateInput = field.value;
   if (field.dataset.english && s.flow) s.flow.values.english = { ...s.flow.values.english, [field.dataset.english]: field.value };
 });

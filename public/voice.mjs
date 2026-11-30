@@ -98,7 +98,9 @@ function base64(blob) {
   });
 }
 
-export async function beginRecording(onComplete) {
+export const recordingLimit = 29;
+
+export async function beginRecording(onComplete, onLevel = () => {}) {
   stopAudio();
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder ||
     !window.AudioContext || !window.OfflineAudioContext) throw new Error('micDenied');
@@ -107,12 +109,21 @@ export async function beginRecording(onComplete) {
   try {
     context = new AudioContext();
     const recorder = new MediaRecorder(stream);
+    const source = context.createMediaStreamSource(stream);
+    const analyser = context.createAnalyser();
+    source.connect(analyser);
+    const samples = new Float32Array(analyser.fftSize);
     const chunks = [];
     let cancelled = false;
     let timer;
+    let silenceMonitor;
+    let heardSound = false;
+    let silent = false;
 
     function releaseMicrophone() {
       clearTimeout(timer);
+      clearInterval(silenceMonitor);
+      source.disconnect();
       stream.getTracks().forEach(track => track.stop());
     }
 
@@ -132,7 +143,7 @@ export async function beginRecording(onComplete) {
       releaseMicrophone();
       try {
         if (cancelled) return;
-        const result = chunks.length
+        const result = chunks.length && !silent
           ? { audio: await encode(new Blob(chunks, { type: recorder.mimeType }), context) }
           : { silence: true };
         if (!cancelled) onComplete(result);
@@ -148,8 +159,22 @@ export async function beginRecording(onComplete) {
       if (shouldReport) onComplete({ error: 'voiceFailed' });
     };
     recorder.start();
+    const started = performance.now();
+    void context.resume().catch(() => {});
+    silenceMonitor = setInterval(() => {
+      analyser.getFloatTimeDomainData(samples);
+      const energy = samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length;
+      const elapsed = performance.now() - started;
+      heardSound ||= energy >= .000144;
+      if (!heardSound && elapsed >= 8_000 && context.state === 'running') {
+        silent = true;
+        stop();
+        return;
+      }
+      onLevel(Math.min(1, Math.sqrt(energy) * 8), Math.floor(elapsed / 1000), !heardSound && elapsed >= 3_000);
+    }, 100);
     // Leave room below the server's WAV upload limit.
-    timer = setTimeout(stop, 29_000);
+    timer = setTimeout(stop, recordingLimit * 1000);
     return stop;
   } catch {
     await context?.close().catch(() => {});
