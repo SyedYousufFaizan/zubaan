@@ -1,4 +1,5 @@
 .zubaan/
+.vercel/
 dist/
 node_modules/
 graphify-out/

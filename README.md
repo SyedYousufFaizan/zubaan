@@ -43,3 +43,9 @@ The fixed links represent demo roles. Audio is saved with a record only when the
 Use Node.js 22.13 or later and run `npm start`. If you created a `.env` file, use `node --env-file=.env server/local.mjs` to load it. The defaults are port `4173` and SQLite at `.zubaan/demo.sqlite`. The example file lists the local port, bind address, database path, and optional TLS certificate settings.
 
 Run `npm test` for local checks. `npm run build` builds the separate Cloudflare Worker bundle at `dist/server/index.js`.
+
+## Deploy to Vercel
+
+Link this repository to a Vercel project and connect a Turso Cloud database through [Vercel Marketplace](https://vercel.com/marketplace/tursocloud/database). The integration sets `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` for the environments you select. The server applies the SQLite schema from `drizzle/` when it first uses the database. Turso stores the demo record and translation cache across deployments.
+
+Set `SARVAM_API_KEY` and optionally `WISPR_API_KEY` in Vercel's server environment variables, then deploy with `vercel deploy --prod`. Open `/ux12v31/worker` on the deployed URL to check the demo. The local Docker volume does not get uploaded. Use fictional data on the hosted demo because the role links are shared.

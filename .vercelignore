@@ -1,0 +1,8 @@
+.env
+.env.*
+.git
+.openai
+.zubaan
+dist
+graphify-out
+node_modules

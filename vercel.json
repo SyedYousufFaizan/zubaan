@@ -1,0 +1,26 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "",
+  "outputDirectory": "public",
+  "regions": ["bom1"],
+  "functions": {
+    "api/**/*.mjs": {
+      "includeFiles": "drizzle/*.sql",
+      "maxDuration": 45
+    }
+  },
+  "rewrites": [
+    { "source": "/ux12v31", "destination": "/index.html" },
+    { "source": "/ux12v31/:role(worker|employer|caseworker|query-operator)", "destination": "/index.html" }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" }
+      ]
+    }
+  ]
+}

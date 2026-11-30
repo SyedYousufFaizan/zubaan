@@ -116,6 +116,7 @@ async function transcribeVoice(provider, { audio, language }) {
 }
 
 const rates = new Map();
+const requestIp = (request, env) => request.headers.get(env.VERCEL === '1' ? 'x-vercel-forwarded-for' : 'CF-Connecting-IP') ?? 'local';
 function allowed(key) {
   const now = Date.now();
   for (const [ip, item] of rates) if (item.until <= now) rates.delete(ip);
@@ -162,7 +163,7 @@ async function translateView(request, store, env, data, role, body) {
   if (!LANGUAGES.includes(language)) return json({ error: 'invalid' }, 422);
 
   const key = sarvamKey(env);
-  const bucket = 'translate:' + (request.headers.get('CF-Connecting-IP') ?? 'local');
+  const bucket = 'translate:' + requestIp(request, env);
   let permitted;
   const fetchTranslation = async (source, target, original) => {
     if (!key) throw new Error('keyNotSet');
@@ -229,7 +230,7 @@ export async function api(request, store, env = {}) {
         !validWave(body.audio, provider.name === 'sarvam' ? SARVAM_MAX_WAV_BYTES : Infinity)) return json({ error: 'invalid' }, 422);
       // Older clients could only consent to Wispr. A recording must go to the provider named at consent.
       if ((body.provider ?? 'wispr') !== provider.name) return json({ error: 'voiceProviderChanged' }, 409);
-      if (!allowed(request.headers.get('CF-Connecting-IP') ?? 'local')) return json({ error: 'rate' }, 429);
+      if (!allowed(requestIp(request, env))) return json({ error: 'rate' }, 429);
       return transcribeVoice(provider, body);
     }
     const [, , room, role, extra] = route.pathname.split('/');
