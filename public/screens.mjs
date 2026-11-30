@@ -99,11 +99,11 @@ export function screenFactory(s) {
       `<div class="row setup-links">${back()}${skip()}${s.savedRole ? act('resume', 'resume', { cls: 'small' }) : ''}</div>`);
   }
 
-  function workerLanguage() {
-    return `<section class="worker-language" aria-labelledby="worker-language-title">
-      <h1 id="worker-language-title" class="visually-hidden">${e(l('languageTitle'))}</h1>
-      <ul class="worker-language-list" role="list">${Object.entries(languages).map(([code, [name]]) =>
-        `<li lang="${code}">${button('worker-language', name, { value: code, cls: 'worker-language-choice' })}</li>`
+  function roleLanguage() {
+    return `<section class="role-language" aria-labelledby="role-language-title">
+      <h1 id="role-language-title" class="visually-hidden">${e(l('languageTitle'))}</h1>
+      <ul class="role-language-list" role="list">${Object.entries(languages).map(([code, [name]]) =>
+        `<li lang="${code}">${button('role-language', name, { value: code, cls: 'role-language-choice' })}</li>`
       ).join('')}</ul>
     </section>`;
   }
@@ -358,6 +358,6 @@ export function screenFactory(s) {
       <p role="status" id="invite-status" class="muted"></p></dialog>`;
   }
 
-  return { header, footer, roleNavigation, invite, flowPrompt, consentText, views: { landing, language, workerLanguage, join, consent, role, worker,
+  return { header, footer, roleNavigation, invite, flowPrompt, consentText, views: { landing, language, roleLanguage, join, consent, role, worker,
     workerCheckIn, employer, caseworker, flow: flowForm, history, help } };
 }

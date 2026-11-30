@@ -31,13 +31,14 @@ function routeRole() {
 }
 function locale(role) {
   const valid = value => value in languages ? value : null;
-  return valid(load('lang-' + (role ?? 'setup'))) ?? (role === 'employer' ? 'ta' : valid(load('lang-setup')) ?? 'en');
+  return valid(load('lang-' + (role ?? 'setup'))) ?? valid(load('lang-setup')) ?? 'en';
 }
 
+const usesRoleLanguagePicker = role => role === 'worker' || role === 'employer';
 const firstRole = routeRole();
 const startsInRoom = location.pathname.replace(/\/$/, '') === ROOM;
 const s = {
-  lang: locale(firstRole), screen: firstRole === 'worker' ? 'workerLanguage' : firstRole ?? (startsInRoom ? 'language' : 'landing'),
+  lang: locale(firstRole), screen: usesRoleLanguagePicker(firstRole) ? 'roleLanguage' : firstRole ?? (startsInRoom ? 'language' : 'landing'),
   role: firstRole, savedRole: load('last-role'),
   allowed: false,
   voiceInitialized: false, voiceState: '', voiceToken: 0, error: '', detail: '',
@@ -64,14 +65,14 @@ function render({ focus = false } = {}) {
   const previousId = active?.id;
   const selection = active?.selectionStart;
   const end = active?.selectionEnd;
-  const languageOnly = s.screen === 'workerLanguage';
+  const languageOnly = s.screen === 'roleLanguage';
   const header = $('#header');
   const main = $('#main');
   const footer = $('#footer');
   document.documentElement.lang = s.lang;
   header.hidden = footer.hidden = languageOnly;
   header.innerHTML = languageOnly ? '' : ui.header();
-  main.classList.toggle('worker-language-entry', languageOnly);
+  main.classList.toggle('role-language-entry', languageOnly);
   main.innerHTML = ui.roleNavigation() + ui.views[s.screen]();
   footer.innerHTML = languageOnly ? '' : ui.footer();
   if (focus) main.focus({ preventScroll: true });
@@ -243,11 +244,15 @@ function choose(code) {
   })();
 }
 
-function chooseWorkerLanguage(code) {
+function chooseRoleLanguage(code) {
   if (!Object.hasOwn(languages, code)) return;
   setLanguage(code);
   s.voiceInitialized = true;
-  if (s.data?.version === 0 && !s.draft) startFlow('job');
+  if (s.role === 'employer') {
+    void loadAgreementTranslation();
+    go('employer');
+    void readEmployerAgreement();
+  } else if (s.data?.version === 0 && !s.draft) startFlow('job');
   else {
     go('worker');
     readPrompt();
@@ -278,7 +283,7 @@ function openRole(role, { keepLocale = true, speakWelcome = false, push = true, 
   s.draft = role === 'worker' ? load('draft-worker') : null;
   s.flow = null;
   if (push && location.pathname !== ROOM + '/' + role) history.pushState({}, '', ROOM + '/' + role);
-  const screen = role === 'worker' && languageFirst ? 'workerLanguage' : role;
+  const screen = languageFirst && usesRoleLanguagePicker(role) ? 'roleLanguage' : role;
   go(screen);
   void refresh();
   if (speakWelcome && screen === 'worker') readPrompt();
@@ -926,7 +931,7 @@ document.addEventListener('click', event => {
     case 'share-invite': void shareInvite(); break;
     case 'language-speaker': s.pickerCode ? choose(s.pickerCode) : pickerNext(0, ++pickerRun); break;
     case 'select-language': choose(value); break;
-    case 'worker-language': chooseWorkerLanguage(value); break;
+    case 'role-language': chooseRoleLanguage(value); break;
     case 'join': go('consent'); if (s.voiceInitialized) readPrompt(); break;
     case 'skip':
     case 'manual': {
@@ -1068,7 +1073,7 @@ async function loadVoiceStatus(token) {
   if (s.voiceProvider !== provider) s.allowed = transcriptionPermission(provider);
   s.voiceProvider = provider;
   s.voiceError = provider ? '' : error;
-  if (s.screen !== 'workerLanguage') render();
+  if (s.screen !== 'roleLanguage') render();
 }
 
 void loadVoiceStatus();

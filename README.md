@@ -15,7 +15,7 @@ docker compose up --build
 Open [Zubaan](http://localhost:4173). The app starts without a `.env` file or API key. When neither transcription provider is configured, the voice controls show **Wispr key not set** and you can type your own answers. The SQLite record persists in the `zubaan-data` Docker volume.
 
 1. Open the [Worker view](http://localhost:4173/ux12v31/worker) and tap your language. A fresh room opens the first wage question. If you already have a record or draft, the app reads the worker menu so you can choose what to do. Speak or type your wage and shift length, answer the follow-up questions, review the terms, then request employer confirmation.
-2. Open the [Employer view](http://localhost:4173/ux12v31/employer) in another tab. With Sarvam configured, the employer sees the shared terms in Tamil by default and can read them aloud. **Original agreement** opens the worker's original wording. Confirm the terms or give a different amount.
+2. Open the [Employer view](http://localhost:4173/ux12v31/employer) in another tab and choose a language. With Sarvam configured, the employer sees and can hear the shared terms in that language. **Original agreement** opens the worker's original wording when a translation is shown. Confirm the terms or give a different amount.
 3. Report a payment in the worker view. If an employer confirmed the terms and you report a full shift, Zubaan compares the amount received with the agreed wage.
 4. To share selected records, open **Ask for help**, approve the items, then open the [Caseworker view](http://localhost:4173/ux12v31/caseworker).
 
