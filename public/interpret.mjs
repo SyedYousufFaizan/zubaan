@@ -48,7 +48,7 @@ units.set('ஐநூறு', 500);
 units.set('ஐந்தாயிரம்', 5000);
 
 const currency = /rupees?|रुपये?|रुपया|रुपिया|ரூபாய்|টাকা|ଟଙ୍କା|రూపాయలు|రూపాయి|ರೂಪಾಯಿ|രൂപ/gu;
-const shiftHours = /hours?|hrs?\.?|घंट[ेा]|घण्ट[ेा]|மணி|ঘণ্টা|ଘଣ୍ଟା|గంట[లు]*|ಗಂಟೆ|तास|മണിക്കൂർ/gu;
+const shiftHours = /hours?|hrs?\.?|घंट[ेा]|घण्ट[ेा]|மணி|ঘণ্টা|ଘଣ୍ଟା|గంట[లు]*|ಗಂಟೆ(?:ಗಳಿಗೆ|ಗಳು|ಗೆ)?|तास|മണിക്കൂർ/gu;
 const numberPattern = /^[+-]?\d+(?:,\d+)*(?:\.\d+)?$/u;
 const wordPattern = /[\p{L}\p{M}]+|[+-]?\d+(?:,\d+)*(?:\.\d+)?/gu;
 const wordEdge = '[\\p{L}\\p{M}]';
@@ -118,13 +118,18 @@ function amountsBefore(text, unit) {
   });
 }
 
+const alternativesSeparator = /\s+(?:or|या|அல்லது|অথবা|କିମ୍ବା|లేదా|ಅಥವಾ|किंवा|അല്ലെങ്കിൽ)\s+/u;
+
 export function amount(value, standalone = false) {
   const text = latinDigits(value);
+  const alternatives = text.split(alternativesSeparator);
+  if (alternatives.length > 1 && alternatives.filter(part => amount(part, true) !== null).length > 1) return null;
   const numbers = [
     ...[...text.matchAll(afterSign)].map(match => numberToken(match[1])),
     ...amountsBefore(text, currency).map(item => item.value)
   ];
-  if (numbers.length) return numbers.every(number => number === numbers[0]) ? numbers[0] : null;
+  const valid = number => number >= 0 && number <= 10_000_000;
+  if (numbers.length) return valid(numbers[0]) && numbers.every(number => number === numbers[0]) ? numbers[0] : null;
   if (/^(?:कुछ नहीं मिला|কিছুই পাইনি|எதுவும் கிடைக்கவில்லை)[.!।]?$/u.test(text)) return 0;
   let withoutHours = text;
   for (const span of amountsBefore(text, shiftHours).reverse()) {
@@ -135,7 +140,7 @@ export function amount(value, standalone = false) {
     .replace(/[.!?।]+$/u, '')
     .replace(/\s+(?:मिले|मिला|paid)$/u, '');
   const trailing = trailingNumber(reply);
-  if (trailing && (standalone || trailing.value >= 50) &&
+  if (trailing && valid(trailing.value) && (standalone || trailing.value >= 50) &&
     !/\d/u.test(reply.slice(0, trailing.start))) return trailing.value;
   return null;
 }
@@ -143,9 +148,12 @@ export function amount(value, standalone = false) {
 export function hours(value, standalone = false) {
   const text = latinDigits(value);
   const matches = amountsBefore(text, shiftHours);
-  if (matches.length) return matches.every(match => match.value === matches[0].value) ? matches[0].value : null;
-  return standalone ? trailingNumber(text.replace(/[.!?।]+$/u, ''))?.value ?? null : null;
+  if (matches.some(match => match.value !== matches[0].value)) return null;
+  const parsed = matches[0]?.value ?? (standalone ? trailingNumber(text.replace(/[.!?।]+$/u, ''))?.value : null);
+  return parsed > 0 && parsed <= 24 ? parsed : null;
 }
+
+export const hourlyRate = value => /\b(?:hourly|per\s+(?:hour|hr)\b)|\/\s*(?:hours?|hrs?|h)\b|(?:प्रति|हर)\s*घंट[ेा]|घंटे\s+के\s+हिसाब\s+से|மணிக்கு|ஒரு\s+மணி\s+நேரத்திற்கு/iu.test(normalize(value));
 
 export const unknown = value => /^(?:unknown|i don.t know|don.t know|पता नहीं|पता ना|मालूम नहीं|தெரியவில்லை|জানি না|ଜାଣିନି|తెలియదు|ಗೊತ್ತಿಲ್ಲ|माहित नाही|അറിയില്ല)[.!।]?$/iu.test(normalize(value));
 export const none = value => /^(?:none|no|nothing|नहीं|कुछ नहीं|कोई नहीं|இல்லை|কিছু নেই|ନାହିଁ|లేదు|ಇಲ್ಲ|नाही|ഇല്ല)[.!।]?$/iu.test(normalize(value));
@@ -211,5 +219,11 @@ const matchers = {
 export function intent(text, keys) {
   const input = normalize(text).replace(/[.!?।]$/u, '');
   return keys.find(key => matchers[key]?.test(input) || Object.keys(languages).some(code => normalize(t(key, code)) === input)) ?? '';
+}
+
+export function paymentShift(value) {
+  const text = normalize(value);
+  if (/\b(?:no|not|never|didn['’]t)\b|नहीं|नाही|இல்லை|(?:^|\s)না(?:\s|[.!?।]|$)|ନାହିଁ|కాదు|ಇಲ್ಲ|ഇല്ല/u.test(text)) return '';
+  return intent(text, ['partial', 'full']) || (yes(text) ? 'full' : '');
 }
 import { languages, t } from './i18n.mjs';

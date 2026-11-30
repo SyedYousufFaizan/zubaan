@@ -4,6 +4,7 @@ import { beginRecording, play, speak, stopAudio } from './voice.mjs';
 import { fields, currency, localDate, localTerm, termSpeech, agreementRevision, needsAgreementTranslation,
   currentAgreementTranslation } from './view.mjs';
 import { ROOM, roles, incidents, menu, screenFactory } from './screens.mjs';
+import { hourlyRate, paymentShift } from './interpret.mjs';
 
 const $ = selector => document.querySelector(selector);
 function transcriptionPermission(provider, value) {
@@ -54,6 +55,7 @@ let stopRecording;
 let transcriptionRequest;
 let readSequence = 0;
 let consentReturn = null;
+let workerLanguagePending = false;
 let opener = null;
 let fetchSequence = 0;
 let savedRevision = -1;
@@ -124,6 +126,7 @@ function exitPicker() {
 function go(screen, clear = true) {
   if (s.screen === 'language' && screen !== 'language') exitPicker();
   if (clear) resetReply();
+  if (screen !== 'worker') workerLanguagePending = false;
   s.screen = screen;
   render({ focus: true });
   window.scrollTo(0, 0);
@@ -254,8 +257,9 @@ function chooseRoleLanguage(code) {
     void readEmployerAgreement();
   } else if (s.data?.version === 0 && !s.draft) startFlow('job');
   else {
+    workerLanguagePending = !s.data;
     go('worker');
-    readPrompt();
+    if (!workerLanguagePending) readPrompt();
   }
 }
 
@@ -301,13 +305,21 @@ async function refresh({ rerender = true } = {}) {
     const changed = s.data?.version !== data.version || s.loadError;
     const initial = s.data === null;
     const oldAgreement = agreementRevision(s.data?.agreement);
+    const agreementChanged = s.screen === 'employer' && agreementRevision(data.agreement) !== oldAgreement;
+    if (agreementChanged) resetReply();
     s.data = data;
     s.loadError = false;
     if (s.screen === 'employer') void loadAgreementTranslation();
+    if (workerLanguagePending && s.screen === 'worker') {
+      workerLanguagePending = false;
+      if (data.version === 0 && !s.draft) return startFlow('job');
+      readPrompt();
+    }
     if (initial && s.screen === 'help') savedRevision = data.version;
-    if (rerender && changed && [role, 'history', 'help'].includes(s.screen) && !s.answer && !s.voiceState && !$('#invite-dialog')?.open) render();
-    if (s.screen === 'employer' && data.agreement && agreementRevision(data.agreement) !== oldAgreement &&
-      (s.voiceInitialized || navigator.userActivation?.hasBeenActive)) {
+    const refreshScreen = changed && [role, 'history', 'help'].includes(s.screen) &&
+      !s.answer && !s.voiceState && !$('#invite-dialog')?.open;
+    if (rerender && (agreementChanged || refreshScreen)) render();
+    if (agreementChanged && data.agreement && (s.voiceInitialized || navigator.userActivation?.hasBeenActive)) {
       void readEmployerAgreement();
     }
   } catch {
@@ -527,18 +539,19 @@ function fieldInput(text) {
     return;
   }
   if (field === 'amount') {
+    if (['job', 'employer'].includes(flow.type) && hourlyRate(text)) return unclear();
     value = amount(text, true);
-    if (value === null || value < 0 || value > 10_000_000) return unclear();
+    if (value === null) return unclear();
   } else if (field === 'hours') {
     value = hours(text, true);
-    if (value === null || value <= 0 || value > 24) return unclear();
+    if (value === null) return unclear();
   } else if (field === 'date' || field === 'start') {
     value = dateFrom(text);
     if (!value) return unclear();
   } else if (field === 'payday') {
     value = weekday(text) || dateFrom(text) || value;
   } else if (field === 'shift') {
-    value = intent(text, ['partial', 'full']) || (yes(text) ? 'full' : '');
+    value = paymentShift(text);
     if (!value) return unclear();
   } else if (field === 'workplace' && s.answer?.source && (/[…]|\.\.\.|\?/.test(value) || value.length < 3)) {
     return unclear(l('unclearName', { text: value }));
@@ -575,7 +588,7 @@ function openInput(text) {
   const flow = s.flow;
   const values = flow.values;
   if (flow.type === 'job') {
-    values.amount = amount(text);
+    values.amount = hourlyRate(text) ? null : amount(text);
     values.hours = hours(text);
     if (values.amount === null && values.hours === null && !unknown(text)) {
       unclear();
@@ -599,6 +612,7 @@ function openInput(text) {
 
 function correctionInput(text) {
   const flow = s.flow;
+  if (['job', 'employer'].includes(flow.type) && hourlyRate(text)) return unclear();
   const payDay = weekday(text);
   const rupees = amount(text);
   const duration = hours(text);
@@ -664,6 +678,7 @@ function applyAnswer(text) {
   }
   if (s.screen === 'employer') {
     if (yes(trimmed)) return employerAccept();
+    if (hourlyRate(trimmed)) return unclear();
     const newAmount = amount(trimmed, true);
     const day = weekday(trimmed);
     const duration = hours(trimmed);
