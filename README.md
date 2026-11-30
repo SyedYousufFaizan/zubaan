@@ -12,20 +12,22 @@ With Docker and Docker Compose installed, run:
 docker compose up --build
 ```
 
-Open [Zubaan](http://localhost:4173). The app starts without a `.env` file or API key. The voice controls show **Wispr key not set** in that case, and you can type your own answers. The SQLite record persists in the `zubaan-data` Docker volume.
+Open [Zubaan](http://localhost:4173). The app starts without a `.env` file or API key. When neither transcription provider is configured, the voice controls show **Wispr key not set** and you can type your own answers. The SQLite record persists in the `zubaan-data` Docker volume.
 
-1. Open the [Worker view](http://localhost:4173/ux12v31/worker) and select **Record a job**. Speak or type your wage and shift length, answer the follow-up questions, review the terms, then request employer confirmation.
+1. Open the [Worker view](http://localhost:4173/ux12v31/worker) and tap your language. A fresh room opens the first wage question. If you already have a record or draft, the app reads the worker menu so you can choose what to do. Speak or type your wage and shift length, answer the follow-up questions, review the terms, then request employer confirmation.
 2. Open the [Employer view](http://localhost:4173/ux12v31/employer) in another tab. Read or play the terms, then confirm them or give a different amount.
 3. Report a payment in the worker view. If an employer confirmed the terms and you report a full shift, Zubaan compares the amount received with the agreed wage.
 4. To share selected records, open **Ask for help**, approve the items, then open the [Caseworker view](http://localhost:4173/ux12v31/caseworker).
 
 ## Enable live transcription
 
-Copy `.env.example` to `.env`, replace the `WISPR_API_KEY` placeholder with an approved Wispr developer key, and run `docker compose up -d --force-recreate`. The key stays on the server. The placeholder is treated as unset.
+Copy `.env.example` to `.env` and replace the placeholder for your provider: `WISPR_API_KEY` for Wispr Flow or `SARVAM_API_KEY` for Sarvam AI. Then run `docker compose up -d --force-recreate` and refresh the browser. Both placeholders are treated as unset. If both real keys are configured, Wispr takes priority. Leave the Wispr key blank or at its placeholder to use Sarvam.
 
-Select **Speak**, allow microphone access, and tap **Stop recording** when finished. The browser sends mono PCM WAV audio at 16 kHz to the server. Zubaan passes the clip to Wispr and puts the returned text in an editable field. Review it before continuing. [Wispr REST API](https://api-docs.wisprflow.ai/rest_api_transcribe)
+Select **Speak**, allow the named provider to transcribe, grant browser microphone access, and tap **Stop recording** when finished. Zubaan sends mono PCM WAV audio at 16 kHz to the selected provider and puts the returned text in an editable field. Sarvam uses `saaras:v4` in `transcribe` mode for clips up to 30 seconds. Review the text before continuing. [Wispr REST API](https://api-docs.wisprflow.ai/rest_api_transcribe) · [Sarvam speech-to-text API](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe)
 
-Microphone capture needs HTTPS or localhost. The app bundles spoken interface prompts. Dynamic readbacks use the browser’s available speech voices. Wages, hours, and weekdays are formatted in the selected language. Free-text terms keep their original wording unless the worker supplies an English version for the English view. The Odia interface clips use [Meta’s MMS Odia speech model](https://huggingface.co/facebook/mms-tts-ory) (CC BY-NC 4.0).
+Microphone capture needs HTTPS or localhost. Zubaan ships with conversational Sarvam Bulbul v4 Flash clips for the guide in all nine languages. These play with or without API credentials. Dynamic agreement and record readbacks use the browser’s available speech voices. Wages, hours, and weekdays are formatted in the selected language. Free-text terms keep their original wording unless the worker supplies an English version for the English view.
+
+To regenerate bundled clips after editing the localized prompts, install FFmpeg and run `node --env-file=.env scripts/generate-prompts.mjs` with a Sarvam key in your local `.env`. Pass specific MP3 filenames to regenerate just those clips. This is a one-time synthesis step that uses only the app’s built-in interface copy.
 
 The fixed links represent demo roles. Audio is saved with a record only when the worker chooses to keep it. The caseworker receives a snapshot of the entries and recordings the worker approved, and the worker can revoke it.
 

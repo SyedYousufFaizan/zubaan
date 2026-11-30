@@ -1,4 +1,4 @@
-import { t, languages, inviteHindi } from './i18n.mjs';
+import { t, languages, inviteHindi, voiceProviderNames } from './i18n.mjs';
 import { fields, escape as e, ico, button, notice, status, currency, localDate, localTerm, termsList, audioList } from './view.mjs';
 import { weekdays } from './interpret.mjs';
 
@@ -34,6 +34,7 @@ export function screenFactory(s) {
   const back = () => act('back', 'back', { cls: 'quiet small' });
   const skip = () => act('skip', 'skip', { cls: 'quiet' });
   const mode = () => s.voiceError ? plain(s.voiceError, 'muted') : '';
+  const consentText = () => s.voiceProvider ? l('explain', { provider: voiceProviderNames[s.voiceProvider] }) : '';
   const confirm = (action = 'confirm') => act(action, 'confirm', { cls: 'primary', icon: 'check' });
   const waitForData = () => s.loadError
     ? panel(notice(l('unavailable'), 'error') + act('refresh', 'retry')) : panel(plain('loading', 'muted'));
@@ -42,9 +43,14 @@ export function screenFactory(s) {
     const isRecording = s.voiceState === 'listening';
     const busy = ['working', 'openingMic'].includes(s.voiceState);
     const current = s.answer;
+    const workerVoice = s.role === 'worker';
+    const hear = speaker(options.read ?? 'prompt', l('hear'), busy || isRecording);
+    const mic = options.mic === false || !s.voiceProvider ? '' :
+      act('mic', isRecording ? 'stopRecording' : 'mic', {
+        icon: isRecording ? 'pause' : 'mic', cls: workerVoice ? 'primary big' : 'small', disabled: busy
+      });
     return `<div class="voice-tools">
-      ${row(speaker(options.read ?? 'prompt', l('hear'), busy || isRecording),
-        options.mic === false || !s.live ? '' : act('mic', isRecording ? 'stopRecording' : 'mic', { icon: isRecording ? 'pause' : 'mic', cls: 'small', disabled: busy }),
+      ${row(...(workerVoice ? [mic, hear] : [hear, mic]),
         s.voiceState ? `<span role="status" class="muted">${e(l(isRecording ? 'listening' : 'working'))}</span>` : '')}
       ${options.mic === false ? '' : mode()}
       ${s.detail ? notice(s.detail, 'error') : ''}
@@ -92,6 +98,15 @@ export function screenFactory(s) {
       `<div class="row setup-links">${back()}${skip()}${s.savedRole ? act('resume', 'resume', { cls: 'small' }) : ''}</div>`);
   }
 
+  function workerLanguage() {
+    return `<section class="worker-language" aria-labelledby="worker-language-title">
+      <h1 id="worker-language-title" class="visually-hidden">${e(l('languageTitle'))}</h1>
+      <ul class="worker-language-list" role="list">${Object.entries(languages).map(([code, [name]]) =>
+        `<li lang="${code}">${button('worker-language', name, { value: code, cls: 'worker-language-choice' })}</li>`
+      ).join('')}</ul>
+    </section>`;
+  }
+
   function join() {
     const text = l('joinPrompt', { room: l('room') });
     return wrap(heading(l('joinTitle'), '', '', true) + panel(room() + `<p class="note">${e(text)}</p>` +
@@ -99,8 +114,9 @@ export function screenFactory(s) {
   }
 
   function consent() {
-    return wrap(heading(l('consentTitle')) + panel(plain('explain') + voice({ mic: false, manual: false }) +
-      mode() + row(s.live ? act('allow', 'allow', { cls: 'primary', icon: 'mic' }) : '', act('manual', 'manual', { cls: s.live ? '' : 'primary' })) + errors()) + row(back(), skip()));
+    const explanation = s.voiceProvider ? `<p>${e(consentText())}</p>` + voice({ mic: false, manual: false }) : mode();
+    return wrap(heading(l('consentTitle')) + panel(explanation +
+      row(s.voiceProvider ? act('allow', 'allow', { cls: 'primary', icon: 'mic' }) : '', act('manual', 'manual', { cls: s.voiceProvider ? '' : 'primary' })) + errors()) + row(back(), skip()));
   }
 
   function role() {
@@ -328,5 +344,5 @@ export function screenFactory(s) {
       <p role="status" id="invite-status" class="muted"></p></dialog>`;
   }
 
-  return { header, footer, roleNavigation, invite, flowPrompt, views: { landing, language, join, consent, role, worker, employer, caseworker, flow: flowForm, history, help } };
+  return { header, footer, roleNavigation, invite, flowPrompt, consentText, views: { landing, language, workerLanguage, join, consent, role, worker, employer, caseworker, flow: flowForm, history, help } };
 }

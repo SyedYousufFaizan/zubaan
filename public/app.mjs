@@ -1,14 +1,16 @@
-import { languages, t } from './i18n.mjs';
+import { languages, t, voiceProviderNames } from './i18n.mjs';
 import { amount, hours, dateFrom, weekday, unknown, none, yes, intent, normalize, weekdays } from './interpret.mjs';
 import { beginRecording, play, speak, stopAudio } from './voice.mjs';
 import { fields, currency, localDate, localTerm, termSpeech } from './view.mjs';
 import { ROOM, roles, incidents, menu, screenFactory } from './screens.mjs';
 
 const $ = selector => document.querySelector(selector);
-function transcriptionPermission(value) {
+function transcriptionPermission(provider, value) {
+  if (!provider) return false;
+  const key = 'zubaan:transcription:' + provider;
   try {
-    if (value) sessionStorage.setItem('zubaan:transcription', 'allow');
-    return sessionStorage.getItem('zubaan:transcription') === 'allow';
+    if (value) sessionStorage.setItem(key, 'allow');
+    return sessionStorage.getItem(key) === 'allow';
   } catch {
     return Boolean(value);
   }
@@ -34,10 +36,11 @@ function locale(role) {
 const firstRole = routeRole();
 const startsInRoom = location.pathname.replace(/\/$/, '') === ROOM;
 const s = {
-  lang: locale(firstRole), screen: firstRole ?? (startsInRoom ? 'language' : 'landing'), role: firstRole, savedRole: load('last-role'),
-  allowed: transcriptionPermission(),
+  lang: locale(firstRole), screen: firstRole === 'worker' ? 'workerLanguage' : firstRole ?? (startsInRoom ? 'language' : 'landing'),
+  role: firstRole, savedRole: load('last-role'),
+  allowed: false,
   voiceInitialized: false, voiceState: '', voiceToken: 0, error: '', detail: '',
-  failures: 0, keypad: false, success: '', live: false, voiceError: '', data: null, loadError: false,
+  failures: 0, keypad: false, success: '', voiceProvider: null, voiceError: '', data: null, loadError: false,
   answer: null, suggestedRole: null, draft: firstRole === 'worker' ? load('draft-worker') : null,
   historyIndex: 0, invitePlaying: false, pickerCode: null, manualLanguages: false
 };
@@ -60,11 +63,17 @@ function render({ focus = false } = {}) {
   const previousId = active?.id;
   const selection = active?.selectionStart;
   const end = active?.selectionEnd;
+  const languageOnly = s.screen === 'workerLanguage';
+  const header = $('#header');
+  const main = $('#main');
+  const footer = $('#footer');
   document.documentElement.lang = s.lang;
-  $('#header').innerHTML = ui.header();
-  $('#main').innerHTML = ui.roleNavigation() + ui.views[s.screen]();
-  $('#footer').innerHTML = ui.footer();
-  if (focus) $('#main').focus({ preventScroll: true });
+  header.hidden = footer.hidden = languageOnly;
+  header.innerHTML = languageOnly ? '' : ui.header();
+  main.classList.toggle('worker-language-entry', languageOnly);
+  main.innerHTML = ui.roleNavigation() + ui.views[s.screen]();
+  footer.innerHTML = languageOnly ? '' : ui.footer();
+  if (focus) main.focus({ preventScroll: true });
   else {
     const target = previousId ? document.getElementById(previousId)
       : previousAction ? [...document.querySelectorAll('[data-action]')].find(button => button.dataset.action === previousAction && button.dataset.value === previousValue)
@@ -129,7 +138,7 @@ async function read(text, code = s.lang, rate = .9, key = '') {
 function currentPrompt() {
   const flow = s.flow;
   if (s.screen === 'join') return [l('joinPrompt', { room: l('room') }), 'joinPrompt'];
-  if (s.screen === 'consent') return [l('explain'), 'explain'];
+  if (s.screen === 'consent') return [ui.consentText(), s.voiceProvider === 'sarvam' ? 'explain-sarvam' : 'explain'];
   if (s.screen === 'role') return [l('rolePrompt'), 'rolePrompt'];
   if (s.screen === 'worker') return [l('menuRead'), 'menuRead'];
   if (s.screen === 'history') return [l('replayPrompt'), 'replayPrompt'];
@@ -191,12 +200,23 @@ function choose(code) {
   })();
 }
 
+function chooseWorkerLanguage(code) {
+  if (!Object.hasOwn(languages, code)) return;
+  setLanguage(code);
+  s.voiceInitialized = true;
+  if (s.data?.version === 0 && !s.draft) startFlow('job');
+  else {
+    go('worker');
+    readPrompt();
+  }
+}
+
 function demoRoom() {
   if (location.pathname === '/') history.pushState({}, '', ROOM);
   go('language');
 }
 
-function openRole(role, { keepLocale = true, speakWelcome = false, push = true } = {}) {
+function openRole(role, { keepLocale = true, speakWelcome = false, push = true, languageFirst = false } = {}) {
   if (!roles.includes(role)) return;
   const sameRole = role === s.role;
   const chosen = s.lang;
@@ -214,9 +234,10 @@ function openRole(role, { keepLocale = true, speakWelcome = false, push = true }
   s.draft = role === 'worker' ? load('draft-worker') : null;
   s.flow = null;
   if (push && location.pathname !== ROOM + '/' + role) history.pushState({}, '', ROOM + '/' + role);
-  go(role);
+  const screen = role === 'worker' && languageFirst ? 'workerLanguage' : role;
+  go(screen);
   void refresh();
-  if (speakWelcome && role === 'worker') readPrompt();
+  if (speakWelcome && screen === 'worker') readPrompt();
 }
 
 async function refresh({ rerender = true } = {}) {
@@ -288,7 +309,7 @@ async function save(body, successScreen) {
 
 function safeError(code) {
   return ['conflict', 'invalid', 'forbidden', 'notFound', 'voiceFailed', 'keyNotSet', 'keyRejected',
-    'voiceTimeout', 'rate', 'emptyShare', 'sensitive'].includes(code) ? code : 'unavailable';
+    'voiceTimeout', 'voiceCredits', 'rate', 'emptyShare', 'sensitive'].includes(code) ? code : 'unavailable';
 }
 
 function startFlow(type, record, employer = false) {
@@ -605,7 +626,8 @@ async function mic() {
     render();
     return;
   }
-  if (s.voiceState || !s.live) return;
+  const provider = s.voiceProvider;
+  if (s.voiceState || !provider) return;
   if (!s.allowed) {
     consentReturn = s.screen;
     go('consent');
@@ -621,7 +643,7 @@ async function mic() {
   s.voiceInitialized = true;
   render();
   try {
-    const stop = await beginRecording(result => { void transcript(result, token); });
+    const stop = await beginRecording(result => { void transcript(result, token, provider); });
     if (token !== s.voiceToken) return stop(true);
     stopRecording = stop;
     s.voiceState = 'listening';
@@ -635,7 +657,7 @@ async function mic() {
   }
 }
 
-async function transcript(result, token) {
+async function transcript(result, token, provider) {
   if (token !== s.voiceToken) return;
   stopRecording = undefined;
   s.voiceState = '';
@@ -648,23 +670,32 @@ async function transcript(result, token) {
   try {
     const response = await fetch('/api/voice', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ audio: result.audio, language: s.lang, consent: true }),
+      body: JSON.stringify({ audio: result.audio, language: s.lang, consent: true, provider }),
       signal: controller.signal
     });
     const data = await response.json();
     if (token !== s.voiceToken) return;
     s.voiceState = '';
     if (data.error === 'keyNotSet') {
-      s.live = false;
+      s.voiceProvider = null;
+      s.allowed = false;
       s.voiceError = 'keyNotSet';
       render();
       announce(l(s.voiceError));
       return;
     }
+    if (data.error === 'voiceProviderChanged') {
+      await loadVoiceStatus(token);
+      if (token !== s.voiceToken || !s.voiceProvider) return;
+      consentReturn = s.screen;
+      go('consent');
+      readPrompt();
+      return;
+    }
     if (data.error === 'silence') return unclear('', true);
-    if (!response.ok) return unclear(l(safeError(data.error)));
+    if (!response.ok) return unclear(l(safeError(data.error), { provider: voiceProviderNames[provider] }));
     if (typeof data.text !== 'string' || !data.text.trim()) return unclear('', true);
-    s.answer = { text: data.text, source: 'wispr', audio: result.audio };
+    s.answer = { text: data.text, source: provider, audio: result.audio };
     render();
     announce(l('heard', { text: data.text }));
   } catch {
@@ -821,7 +852,7 @@ document.addEventListener('click', event => {
   switch (action) {
     case 'home': home(); break;
     case 'begin': demoRoom(); break;
-    case 'resume': openRole(s.savedRole, { keepLocale: false }); break;
+    case 'resume': openRole(s.savedRole, { keepLocale: false, languageFirst: true }); break;
     case 'back': goBack(); break;
     case 'invite': showInvite(); break;
     case 'close-dialog': $('#invite-dialog').close(); break;
@@ -830,20 +861,23 @@ document.addEventListener('click', event => {
     case 'share-invite': void shareInvite(); break;
     case 'language-speaker': s.pickerCode ? choose(s.pickerCode) : pickerNext(0, ++pickerRun); break;
     case 'select-language': choose(value); break;
+    case 'worker-language': chooseWorkerLanguage(value); break;
     case 'join': go('consent'); if (s.voiceInitialized) readPrompt(); break;
     case 'skip':
     case 'manual': {
       if (s.screen === 'role') { stopMedia(); s.voiceInitialized = false; s.suggestedRole = null; render(); break; }
       const next = consentReturn ?? 'role';
       consentReturn = null;
-      s.voiceInitialized = false;
+      if (s.role !== 'worker') s.voiceInitialized = false;
       go(next);
+      if (s.role === 'worker' && s.voiceInitialized) readPrompt();
       break;
     }
     case 'allow': {
+      if (!s.voiceProvider) break;
       s.allowed = true;
       s.voiceInitialized = true;
-      transcriptionPermission(true);
+      transcriptionPermission(s.voiceProvider, true);
       const next = consentReturn ?? 'role';
       consentReturn = null;
       go(next);
@@ -937,7 +971,7 @@ document.addEventListener('toggle', event => {
 
 window.addEventListener('popstate', () => {
   const role = routeRole();
-  if (role) openRole(role, { keepLocale: false, push: false });
+  if (role) openRole(role, { keepLocale: false, push: false, languageFirst: true });
   else if (location.pathname === ROOM) {
     s.role = null;
     s.data = null;
@@ -950,17 +984,22 @@ if (firstRole) {
   s.savedRole = firstRole;
   keep('last-role', firstRole);
 }
-async function loadVoiceStatus() {
+async function loadVoiceStatus(token) {
+  let provider = null;
+  let error = 'unavailable';
   try {
     const response = await fetch('/api/voice', { cache: 'no-store' });
     if (!response.ok) throw new Error('unavailable');
     const status = await response.json();
-    s.live = status.live === true;
-    s.voiceError = s.live ? '' : status.error === 'keyNotSet' ? 'keyNotSet' : 'unavailable';
-  } catch {
-    s.voiceError = 'unavailable';
-  }
-  render();
+    const name = status.provider ?? 'wispr';
+    if (status.live === true && Object.hasOwn(voiceProviderNames, name)) provider = name;
+    if (status.error === 'keyNotSet') error = 'keyNotSet';
+  } catch { /* The typed flow remains available if the voice status cannot be read. */ }
+  if (token !== undefined && token !== s.voiceToken) return;
+  if (s.voiceProvider !== provider) s.allowed = transcriptionPermission(provider);
+  s.voiceProvider = provider;
+  s.voiceError = provider ? '' : error;
+  if (s.screen !== 'workerLanguage') render();
 }
 
 void loadVoiceStatus();

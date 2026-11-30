@@ -62,8 +62,8 @@ test('role suggestions recognise the worker, employer and query operator', () =>
   assert.equal(intent('I help workers resolve problems at work.', choices), 'caseworker');
 });
 
-test('a returning worker can access every role and enter their own terms without Wispr', () => {
-  const screen = screenFactory({ lang: 'en', role: 'worker', screen: 'worker', savedRole: 'worker', live: false, voiceError: 'keyNotSet' });
+test('a returning worker can access every role and enter their own terms without keys', () => {
+  const screen = screenFactory({ lang: 'en', role: 'worker', screen: 'worker', savedRole: 'worker', voiceError: 'keyNotSet' });
   assert.match(screen.roleNavigation(), /href="\/ux12v31\/worker" aria-current="page"/u);
   assert.match(screen.roleNavigation(), /href="\/ux12v31\/employer"/u);
   assert.match(screen.roleNavigation(), /href="\/ux12v31\/caseworker"/u);
@@ -73,6 +73,86 @@ test('a returning worker can access every role and enter their own terms without
   assert.match(screen.views.worker(), /name="reply"/u);
   assert.doesNotMatch(screen.views.worker(), /data-action="sample"/u);
   assert.doesNotMatch(screen.views.worker(), /data-action="mic"/u);
+});
+
+function voiceRequest(body) {
+  return new Request('https://demo.test/api/voice', body ? {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  } : {});
+}
+
+function waveClip(samples = 2) {
+  const wav = Buffer.alloc(44 + samples * 2);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(16_000, 24);
+  wav.writeUInt32LE(32_000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(samples * 2, 40);
+  wav.writeInt16LE(1000, 44);
+  return wav.toString('base64');
+}
+
+test('voice status ignores placeholders and gives a configured Wispr key priority', async () => {
+  const template = {
+    WISPR_API_KEY: '<PASTE_YOUR_WISPR_API_KEY_HERE>',
+    SARVAM_API_KEY: '<PASTE_YOUR_SARVAM_API_KEY_HERE>'
+  };
+  assert.deepEqual(await (await api(voiceRequest(), null, template)).json(), { live: false, error: 'keyNotSet' });
+  const keylessUpload = await api(voiceRequest({}), null, template);
+  assert.equal(keylessUpload.status, 503);
+  assert.deepEqual(await keylessUpload.json(), { error: 'keyNotSet' });
+  const fallback = { ...template, SARVAM_API_KEY: 'sarvam-test-key' };
+  assert.deepEqual(await (await api(voiceRequest(), null, fallback)).json(), { live: true, provider: 'sarvam' });
+  const both = { ...fallback, WISPR_API_KEY: 'wispr-test-key' };
+  assert.deepEqual(await (await api(voiceRequest(), null, both)).json(), { live: true, provider: 'wispr' });
+});
+
+test('Sarvam receives only consented WAV audio and its transcript goes to the same review flow', async t => {
+  const env = { SARVAM_API_KEY: 'sarvam-test-key' };
+  const audio = waveClip();
+  const body = { audio, language: 'or', consent: true, provider: 'sarvam' };
+  let creditsAvailable = true;
+  const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, 'https://api.sarvam.ai/speech-to-text');
+    const request = new Request(url, options);
+    assert.equal(request.method, 'POST');
+    assert.equal(request.headers.get('api-subscription-key'), 'sarvam-test-key');
+    const form = await request.formData();
+    assert.equal(form.get('model'), 'saaras:v4');
+    assert.equal(form.get('mode'), 'transcribe');
+    assert.equal(form.get('language_code'), 'od-IN');
+    const file = form.get('file');
+    assert.equal(file.type, 'audio/wav');
+    assert.equal(Buffer.from(await file.arrayBuffer()).toString('base64'), audio);
+    return creditsAvailable ? Response.json({ transcript: '  ମଜୁରି ୮୭୫ ଟଙ୍କା।  ' })
+      : Response.json({ error: { code: 'insufficient_quota_error' } }, { status: 402 });
+  });
+
+  const missingConsent = await api(voiceRequest({ ...body, consent: false }), null, env);
+  assert.equal(missingConsent.status, 422);
+  const changedProvider = await api(voiceRequest({ ...body, provider: 'wispr' }), null, env);
+  assert.equal(changedProvider.status, 409);
+  const tooLong = await api(voiceRequest({ ...body, audio: waveClip(30 * 16_000 + 1) }), null, env);
+  assert.equal(tooLong.status, 422);
+  assert.equal(fetch.mock.callCount(), 0);
+
+  const success = await api(voiceRequest(body), null, env);
+  assert.equal(success.status, 200);
+  assert.deepEqual(await success.json(), { text: 'ମଜୁରି ୮୭୫ ଟଙ୍କା।' });
+  creditsAvailable = false;
+  const exhausted = await api(voiceRequest(body), null, env);
+  assert.equal(exhausted.status, 402);
+  assert.deepEqual(await exhausted.json(), { error: 'voiceCredits' });
+  const screen = screenFactory({ lang: 'en', role: 'worker', screen: 'worker', voiceProvider: 'sarvam' });
+  assert.match(screen.views.consent(), /sends the clip to Sarvam AI/u);
+  assert.match(screen.views.worker(), /data-action="mic"/u);
 });
 
 test('approved caseworker snapshot shows agreed pay, reported pay, and difference', async () => {

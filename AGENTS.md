@@ -17,13 +17,13 @@ The three roles share a demo room. Their links do not authenticate real users. U
 | Local server and SQLite | `server/local.mjs`, `drizzle/` |
 | Run and verify | `README.md`, `docker-compose.yml`, `test/zubaan.test.mjs` |
 
-The app uses browser JavaScript and Node.js with SQLite for local development. Voice replies go from the microphone to the server's Wispr endpoint, then into an editable transcript before the app uses them. Typed input reaches the same review flow.
+The app uses browser JavaScript and Node.js with SQLite for local development. Voice replies go from the microphone through the server to Wispr or Sarvam, then into an editable transcript before the app uses them. Typed input reaches the same review flow.
 
 ## Project rules
 
 - Keep one core workflow working from start to finish. Use current user input and saved records for transcripts, terms, and readbacks. Keep fixed values in tests or clearly labeled examples.
-- Keep `docker compose up` working on a clean checkout with no `.env` and no API key. When `WISPR_API_KEY` is missing or a placeholder, show **Wispr key not set** and keep typed entry usable.
-- Keep API keys on the server. Commit `.env.example` with placeholders and leave real secrets, local SQLite data, and user recordings out of Git and PRs. Live Wispr verification is pending until a valid key is configured.
+- Keep `docker compose up` working on a clean checkout with no `.env` and no API key. Use Sarvam if the Wispr key is unset or a placeholder and the Sarvam key is configured. When neither is configured, show **Wispr key not set** and keep typed entry usable.
+- Keep API keys on the server. Commit `.env.example` with placeholders and leave real secrets, local SQLite data, and user recordings out of Git and PRs. Test live transcription only with a configured key.
 - Preserve the worker's opportunity to review and correct captured terms. Keep the original terms when the employer makes a counteroffer. A response must apply to the revision the employer reviewed.
 - Preserve the separate choices for transcription, audio retention, and caseworker sharing. Update the supported locales when changing user-facing copy.
 

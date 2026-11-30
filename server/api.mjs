@@ -1,9 +1,18 @@
 import { LANGUAGES, ROLES, ROOM, applyJob, readJob, viewJob } from './domain.mjs';
 
 const WISPR = 'https://platform-api.wisprflow.ai/api/v1/dash/api';
-const KEY_PLACEHOLDER = '<PASTE_YOUR_WISPR_API_KEY_HERE>';
+const SARVAM = 'https://api.sarvam.ai/speech-to-text';
 const MAX_BODY = 3_000_000;
+const SARVAM_MAX_WAV_BYTES = 44 + 30 * 16_000 * 2;
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+
+function voiceProvider(env) {
+  const wispr = env.WISPR_API_KEY?.trim();
+  if (wispr && wispr !== '<PASTE_YOUR_WISPR_API_KEY_HERE>') return { name: 'wispr', key: wispr };
+  const sarvam = env.SARVAM_API_KEY?.trim();
+  if (sarvam && sarvam !== '<PASTE_YOUR_SARVAM_API_KEY_HERE>') return { name: 'sarvam', key: sarvam };
+  return null;
+}
 
 async function input(request) {
   if (!request.headers.get('content-type')?.startsWith('application/json')) throw new Error('type');
@@ -27,13 +36,14 @@ async function input(request) {
   return result;
 }
 
-function validWave(encoded) {
+function validWave(encoded, maxBytes = Infinity) {
   if (typeof encoded !== 'string' || encoded.length > 1_400_000 || encoded.length < 64 ||
     encoded.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) return false;
   try {
     const header = Uint8Array.from(atob(encoded.slice(0, 60)), char => char.charCodeAt(0));
     const view = new DataView(header.buffer);
     const length = encoded.length * 3 / 4 - (encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0);
+    if (length > maxBytes) return false;
     return view.getUint32(0) === 0x52494646 && view.getUint32(8) === 0x57415645 &&
       view.getUint32(4, true) === length - 8 && view.getUint32(12) === 0x666d7420 &&
       view.getUint32(16, true) === 16 &&
@@ -44,6 +54,50 @@ function validWave(encoded) {
       length > 44 && length % 2 === 0;
   } catch {
     return false;
+  }
+}
+
+async function transcribeVoice(provider, { audio, language }) {
+  const signal = AbortSignal.timeout(30_000);
+  try {
+    let upstream;
+    if (provider.name === 'sarvam') {
+      const wave = Uint8Array.from(atob(audio), char => char.charCodeAt(0));
+      const form = new FormData();
+      form.set('file', new Blob([wave], { type: 'audio/wav' }), 'recording.wav');
+      form.set('model', 'saaras:v4');
+      form.set('mode', 'transcribe');
+      form.set('language_code', language === 'or' ? 'od-IN' : language + '-IN');
+      upstream = await fetch(SARVAM, {
+        method: 'POST', headers: { 'api-subscription-key': provider.key }, body: form, signal
+      });
+    } else {
+      upstream = await fetch(WISPR, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + provider.key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          audio,
+          language: language === 'en' ? ['en'] : [language, 'en'],
+          context: { app: { type: 'other' } }
+        }),
+        signal
+      });
+    }
+    if (!upstream.ok) {
+      await upstream.body?.cancel();
+      if (upstream.status === 401 || upstream.status === 403) return json({ error: 'keyRejected' }, 502);
+      if (upstream.status === 402) return json({ error: 'voiceCredits' }, 402);
+      if (upstream.status === 429) return json({ error: 'rate' }, 429);
+      return json({ error: 'voiceFailed' }, 502);
+    }
+    const result = await upstream.json();
+    const transcript = provider.name === 'sarvam' ? result?.transcript : result?.text;
+    if (typeof transcript !== 'string') return json({ error: 'voiceFailed' }, 502);
+    const text = transcript.trim();
+    return text ? json({ text }) : json({ error: 'silence' }, 422);
+  } catch (error) {
+    if (error.name === 'TimeoutError') return json({ error: 'voiceTimeout' }, 504);
+    return json({ error: 'voiceFailed' }, 502);
   }
 }
 
@@ -64,40 +118,19 @@ export async function api(request, store, env = {}) {
   if (request.method === 'POST' && request.headers.has('Origin') && request.headers.get('Origin') !== route.origin) return json({ error: 'forbidden' }, 403);
   try {
     if (route.pathname === '/api/voice') {
-      const key = env.WISPR_API_KEY?.trim();
-      const live = Boolean(key && key !== KEY_PLACEHOLDER);
-      if (request.method === 'GET') return json({ live, ...(live ? {} : { error: 'keyNotSet' }) });
-      if (request.method !== 'POST') return json({ error: 'forbidden' }, 405);
-      if (!live) return json({ error: 'keyNotSet' }, 503);
-      const body = await input(request);
-      if (body.consent !== true || !LANGUAGES.includes(body.language) || !validWave(body.audio)) return json({ error: 'invalid' }, 422);
-      if (!allowed(request.headers.get('CF-Connecting-IP') ?? 'local')) return json({ error: 'rate' }, 429);
-
-      try {
-        const upstream = await fetch(WISPR, {
-          method: 'POST',
-          headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            audio: body.audio,
-            language: body.language === 'en' ? ['en'] : [body.language, 'en'],
-            context: { app: { type: 'other' } }
-          }),
-          signal: AbortSignal.timeout(30_000)
-        });
-        if (!upstream.ok) {
-          await upstream.body?.cancel();
-          if (upstream.status === 401 || upstream.status === 403) return json({ error: 'keyRejected' }, 502);
-          if (upstream.status === 429) return json({ error: 'rate' }, 429);
-          return json({ error: 'voiceFailed' }, 502);
-        }
-        const result = await upstream.json();
-        if (typeof result?.text !== 'string') return json({ error: 'voiceFailed' }, 502);
-        const text = result.text.trim();
-        return text ? json({ text }) : json({ error: 'silence' }, 422);
-      } catch (error) {
-        if (error.name === 'TimeoutError') return json({ error: 'voiceTimeout' }, 504);
-        return json({ error: 'voiceFailed' }, 502);
+      const provider = voiceProvider(env);
+      if (request.method === 'GET') {
+        return provider ? json({ live: true, provider: provider.name }) : json({ live: false, error: 'keyNotSet' });
       }
+      if (request.method !== 'POST') return json({ error: 'forbidden' }, 405);
+      if (!provider) return json({ error: 'keyNotSet' }, 503);
+      const body = await input(request);
+      if (body.consent !== true || !LANGUAGES.includes(body.language) ||
+        !validWave(body.audio, provider.name === 'sarvam' ? SARVAM_MAX_WAV_BYTES : Infinity)) return json({ error: 'invalid' }, 422);
+      // Older clients could only consent to Wispr. A recording must go to the provider named at consent.
+      if ((body.provider ?? 'wispr') !== provider.name) return json({ error: 'voiceProviderChanged' }, 409);
+      if (!allowed(request.headers.get('CF-Connecting-IP') ?? 'local')) return json({ error: 'rate' }, 429);
+      return transcribeVoice(provider, body);
     }
     const [, , room, role, extra] = route.pathname.split('/');
     if (extra !== undefined || room !== ROOM || !ROLES.includes(role)) return json({ error: 'notFound' }, 404);

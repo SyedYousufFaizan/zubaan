@@ -35,6 +35,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; overflow-x: clip; }
 body { background: var(--paper); color: var(--ink); font: 400 1rem/1.55 var(--body); }
 button, input, select, textarea { font: inherit; }
@@ -67,6 +68,9 @@ p { max-width: 65ch; }
 .language-control .chevron { position: absolute; right: 10px; pointer-events: none; }
 .icon { width: 1.2em; height: 1.2em; flex: none; vertical-align: middle; }
 #main { min-height: calc(100svh - 177px); }
+#main.worker-language-entry { min-height: 100svh; display: grid; align-content: safe center; }
+.worker-language { width: min(100%, 30rem); margin-inline: auto; padding-block: 1rem; }
+.worker-language-list { display: grid; gap: .5rem; list-style: none; margin: 0; padding: 0; }
 .hero { display: grid; grid-template-columns: minmax(0, 1.07fr) minmax(0, 1fr); gap: clamp(28px, 5.1vw, 80px); align-items: center; padding-block: 64px 52px; }
 .hero-copy { padding-block: 16px; }
 .hero h1 span { display: block; }
@@ -95,6 +99,7 @@ p { max-width: 65ch; }
 .button.quiet { background: var(--clear); border-color: var(--clear); color: var(--violet); }
 .button.quiet:hover { background: var(--violet-paper); }
 .button.big { padding: 12px 20px; min-height: 52px; }
+.button.worker-language-choice { width: 100%; min-height: 3.75rem; padding: .5rem 1rem; font-size: clamp(1.3rem, 4vw, 1.65rem); line-height: 1.45; border-color: var(--field-line); }
 .button.small { min-height: 42px; padding: 8px 12px; font-size: .92rem; }
 .button.danger { color: var(--red-ink); }
 .setup-links { justify-content: center; }

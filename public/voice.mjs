@@ -34,9 +34,14 @@ export function speak(text, code, rate = .9) {
   const synthesizer = window.speechSynthesis;
   if (!synthesizer || !window.SpeechSynthesisUtterance || !text) return Promise.resolve(false);
   const locale = languages[code]?.[1] ?? 'en-IN';
-  const voice = synthesizer.getVoices().find(item => item.lang.replace('_', '-').toLowerCase() === locale.toLowerCase())
-    ?? synthesizer.getVoices().find(item => item.lang.toLowerCase().startsWith(code));
-  if (!voice && synthesizer.getVoices().length) return Promise.resolve(false);
+  const tag = locale.toLowerCase();
+  const language = tag.split('-')[0];
+  const voices = synthesizer.getVoices();
+  const matching = voices.filter(voice => voice.lang.toLowerCase().split(/[-_]/)[0] === language);
+  const exact = matching.filter(voice => voice.lang.replace('_', '-').toLowerCase() === tag);
+  const candidates = exact.length ? exact : matching;
+  const voice = candidates.find(voice => voice.localService && /\b(enhanced|premium|natural)\b/i.test(voice.name)) ?? candidates[0];
+  if (!voice && voices.length) return Promise.resolve(false);
   const spoken = new SpeechSynthesisUtterance(text);
   spoken.lang = locale;
   if (voice) spoken.voice = voice;

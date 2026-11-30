@@ -1,5 +1,7 @@
 import { extra } from './locales.mjs';
 
+export const voiceProviderNames = { wispr: 'Wispr Flow', sarvam: 'Sarvam AI' };
+
 export const languages = {
   hi: ['हिंदी', 'hi-IN', 'हिंदी में बात करने के लिए बीच वाला बड़ा बटन दबाइए।'],
   ta: ['தமிழ்', 'ta-IN', 'தமிழில் பேச நடுவில் உள்ள பெரிய பொத்தானை அழுத்துங்கள்.'],
@@ -58,12 +60,13 @@ copyFailed|Select the link and copy it.|लिंक चुनकर कॉप�
 downloadVoice|Download Hindi voice note|हिंदी का आवाज़ संदेश डाउनलोड करें|இந்தி குரல் குறிப்பைப் பதிவிறக்குங்கள்
 shareInvite|Share invite and voice note|न्योता और आवाज़ संदेश साझा करें|அழைப்பையும் குரல் குறிப்பையும் பகிருங்கள்
 consentTitle|Use your microphone?|माइक्रोफ़ोन इस्तेमाल करें?|ஒலிவாங்கியைப் பயன்படுத்தலாமா?
-explain|If you allow the microphone, Zubaan sends the clip to Wispr Flow to turn it into text. You can check and correct the text. Zubaan saves audio only if you separately choose to keep it.|माइक्रोफ़ोन की अनुमति देने पर ज़ुबान आपकी आवाज़ Wispr Flow को भेजता है, ताकि वह उसे लिख सके। आप लिखा हुआ देख और सुधार सकते हैं। ज़ुबान आवाज़ तभी सहेजता है जब आप अलग से चुनते हैं।|ஒலிவாங்கியை அனுமதித்தால், குரலை எழுத்தாக மாற்ற Zubaan அதை Wispr Flowக்கு அனுப்பும். எழுத்தைப் பார்த்துத் திருத்தலாம். தனியே தேர்வு செய்தால் மட்டுமே Zubaan ஒலியைச் சேமிக்கும்.
+explain|If you allow the microphone, Zubaan sends the clip to {provider} to turn it into text. You can check and correct the text. Zubaan saves audio only if you separately choose to keep it.|माइक्रोफ़ोन की अनुमति देने पर ज़ुबान आपकी आवाज़ {provider} को भेजता है, ताकि वह उसे लिख सके। आप लिखा हुआ देख और सुधार सकते हैं। ज़ुबान आवाज़ तभी सहेजता है जब आप अलग से चुनते हैं।|ஒலிவாங்கியை அனுமதித்தால், குரலை எழுத்தாக மாற்ற Zubaan அதை {provider}க்கு அனுப்பும். எழுத்தைப் பார்த்துத் திருத்தலாம். தனியே தேர்வு செய்தால் மட்டுமே Zubaan ஒலியைச் சேமிக்கும்.
 allow|I allow transcription|मैं आवाज़ को लिखने की अनुमति देता/देती हूँ|எழுத்தாக்கத்தை அனுமதிக்கிறேன்
 manual|Continue without microphone|बिना माइक्रोफ़ोन जारी रखें|ஒலிவாங்கி இல்லாமல் தொடருங்கள்
 keyNotSet|Wispr key not set. You can type your answer.|Wispr API कुंजी सेट नहीं है। आप जवाब लिख सकते हैं।|Wispr API விசை அமைக்கப்படவில்லை. பதிலைத் தட்டச்சு செய்யலாம்.
-keyRejected|Wispr rejected the API key. You can type your answer.|Wispr ने API कुंजी स्वीकार नहीं की। आप जवाब लिख सकते हैं।|Wispr API விசையை ஏற்கவில்லை. பதிலைத் தட்டச்சு செய்யலாம்.
-voiceTimeout|Wispr took too long. Try again or type your answer.|Wispr से समय पर जवाब नहीं मिला। फिर कोशिश करें या जवाब लिखें।|Wispr பதிலளிக்கத் தாமதமானது. மீண்டும் முயலுங்கள் அல்லது பதிலைத் தட்டச்சு செய்யுங்கள்.
+keyRejected|{provider} rejected the API key. You can type your answer.|{provider} ने API कुंजी स्वीकार नहीं की। आप जवाब लिख सकते हैं।|{provider} API விசையை ஏற்கவில்லை. பதிலைத் தட்டச்சு செய்யலாம்.
+voiceTimeout|{provider} took too long. Try again or type your answer.|{provider} से समय पर जवाब नहीं मिला। फिर कोशिश करें या जवाब लिखें।|{provider} பதிலளிக்கத் தாமதமானது. மீண்டும் முயலுங்கள் அல்லது பதிலைத் தட்டச்சு செய்யுங்கள்.
+voiceCredits|{provider} credits ran out. You can type your answer.|{provider} के क्रेडिट खत्म हो गए हैं। आप जवाब लिख सकते हैं।|{provider} கிரெடிட்கள் தீர்ந்துவிட்டன. பதிலைத் தட்டச்சு செய்யலாம்.
 roleTitle|How are you here?|आप यहाँ किस भूमिका में हैं?|நீங்கள் இங்கு எந்தப் பொறுப்பில் இருக்கிறீர்கள்?
 rolePrompt|Do you work here, give people work, or help workers?|आप यहाँ काम करते हैं, काम देते हैं, या मज़दूरों की मदद करते हैं?|நீங்கள் இங்கு வேலை செய்கிறீர்களா, வேலை கொடுக்கிறீர்களா, அல்லது தொழிலாளர்களுக்கு உதவுகிறீர்களா?
 roleSuggested|I heard {role}. Is that right?|मैंने {role} सुना। क्या यह सही है?|{role} என்று கேட்டேன். சரியா?
@@ -106,7 +109,7 @@ employerQuestion|Do you agree?|क्या आप सहमत हैं?|ச�
 employerAnswer|Reply to Sunita’s terms|सुनीता की शर्तों का जवाब दें|சுனிதாவின் நிபந்தனைகளுக்குப் பதிலளியுங்கள்
 employerPermission|Send these terms to Murugan in Tamil for confirmation?|इन शर्तों को पक्का करने के लिए मुरुगन को तमिल में भेजें?|முருகன் உறுதிப்படுத்த இந்த நிபந்தனைகளைத் தமிழில் அனுப்பலாமா?
 sendTerms|Approve and request confirmation|अनुमति दें और पुष्टि माँगें|அனுமதித்து உறுதிப்படுத்தக் கோருங்கள்
-jobPrompt|Tell me the pay and hours you were promised.|आपको कितना वेतन और कितने घंटे बताए गए?|உங்களுக்கு வாக்குறுதி அளித்த ஊதியத்தையும் நேரத்தையும் சொல்லுங்கள்.
+jobPrompt|How much did they say they'd pay you? And how many hours will you work?|काम के लिए कितने रुपये तय हुए? और कितने घंटे काम करना है?|எவ்வளவு சம்பளம் தருவதாகச் சொன்னார்கள்? எத்தனை மணி நேரம் வேலை செய்ய வேண்டும்?
 paymentPrompt|Tell me when you worked and how much you received.|बताएँ आपने कब काम किया और कितने रुपये मिले।|எப்போது வேலை செய்தீர்கள், எவ்வளவு பெற்றீர்கள் என்று சொல்லுங்கள்.
 amount|Pay amount|वेतन की रकम|ஊதியத் தொகை
 hours|Shift hours|शिफ्ट के घंटे|வேலை நேரம்
