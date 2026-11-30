@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { api } from '../server/api.mjs';
 import { languages, localeCoverage, t as label } from '../public/i18n.mjs';
-import { amount, dateFrom, hours, intent, weekday, declinesConcern } from '../public/interpret.mjs';
+import { amount, dateFrom, hourlyRate, hours, intent, paymentShift, weekday, declinesConcern } from '../public/interpret.mjs';
 import { termSpeech } from '../public/view.mjs';
 import { screenFactory } from '../public/screens.mjs';
 
@@ -301,4 +301,32 @@ test('a recorded correction cannot accept an outdated agreement', async () => {
   const old = await request('employer', { action: 'employer', agreementRevision: first.agreement.revision, terms });
   assert.equal(old.status, 409);
   assert.equal((await request('employer')).employer, null);
+});
+
+test('hourly quotes are distinguishable from total pay for a shift', () => {
+  for (const quote of ['₹700 per hour', '₹700/hr', 'घंटे के हिसाब से ७०० रुपये', 'மணிக்கு 700 ரூபாய்']) {
+    assert.equal(hourlyRate(quote), true, quote);
+  }
+  for (const shift of ['₹700 for an 8-hour shift', 'आठ घंटे की शिफ्ट के सात सौ रुपये', '8 மணி நேரத்துக்கு 700 ரூபாய்']) {
+    assert.equal(hourlyRate(shift), false, shift);
+  }
+});
+
+test('ambiguous wages require clarification and Kannada shift hours can be read', () => {
+  assert.equal(amount('875 or 910 rupees', true), null);
+  assert.equal(amount('8 ಗಂಟೆಗಳಿಗೆ 750 ರೂಪಾಯಿ'), 750);
+  assert.equal(hours('8 ಗಂಟೆಗಳಿಗೆ 750 ರೂಪಾಯಿ'), 8);
+});
+
+test('invalid wage values and negated full shifts require clarification', () => {
+  assert.equal(amount('₹-750'), null);
+  assert.equal(amount('₹10000001'), null);
+  assert.equal(amount('₹0'), 0);
+  assert.equal(hours('25 hours'), null);
+  assert.equal(hours('0', true), null);
+  assert.equal(hours('24 hours'), 24);
+  assert.equal(paymentShift('No, I did not work a full shift.'), '');
+  assert.equal(paymentShift('पूरी शिफ्ट नहीं की'), '');
+  assert.equal(paymentShift('I worked half the shift'), 'partial');
+  assert.equal(paymentShift('Yes, it was a full shift'), 'full');
 });
